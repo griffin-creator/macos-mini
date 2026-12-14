@@ -1,0 +1,3454 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>macOS Sequoia - 网页虚拟桌面</title>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 FontAwesome 图标库 -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <!-- 引入 Inter 字体 -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei", sans-serif;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        /* 允许输入框与文本区选中文本 */
+        input, textarea, .selectable-text {
+            user-select: text;
+            -webkit-user-select: text;
+        }
+
+        /* 动态渐变壁纸集合 */
+        .wallpaper-sequoia {
+            background: radial-gradient(circle at 18% 22%, #ff7e5f 0%, transparent 45%),
+                        radial-gradient(circle at 82% 20%, #3b82f6 0%, transparent 50%),
+                        radial-gradient(circle at 55% 80%, #8b5cf6 0%, transparent 55%),
+                        linear-gradient(135deg, #0f172a 0%, #1e1b4b 50%, #311042 100%);
+        }
+        .wallpaper-sonoma {
+            background: radial-gradient(circle at 25% 25%, #38bdf8 0%, transparent 48%),
+                        radial-gradient(circle at 75% 30%, #fb7185 0%, transparent 50%),
+                        radial-gradient(circle at 50% 85%, #f59e0b 0%, transparent 55%),
+                        linear-gradient(135deg, #1e293b 0%, #334155 100%);
+        }
+        .wallpaper-ventura {
+            background: radial-gradient(circle at 30% 20%, #f97316 0%, transparent 45%),
+                        radial-gradient(circle at 80% 70%, #ec4899 0%, transparent 50%),
+                        linear-gradient(135deg, #4c1d95 0%, #1e1b4b 100%);
+        }
+        .wallpaper-monterey {
+            background: radial-gradient(circle at 20% 80%, #06b6d4 0%, transparent 50%),
+                        radial-gradient(circle at 80% 20%, #a855f7 0%, transparent 50%),
+                        linear-gradient(135deg, #090d16 0%, #1e1b4b 100%);
+        }
+        .wallpaper-aurora {
+            background: radial-gradient(circle at 20% 30%, #10b981 0%, transparent 45%),
+                        radial-gradient(circle at 75% 65%, #3b82f6 0%, transparent 50%),
+                        linear-gradient(135deg, #022c22 0%, #0f172a 100%);
+        }
+
+        /* macOS 毛玻璃质感 */
+        .macos-glass {
+            background: rgba(255, 255, 255, 0.76);
+            backdrop-filter: blur(24px) saturate(180%);
+            -webkit-backdrop-filter: blur(24px) saturate(180%);
+            border: 1px solid rgba(255, 255, 255, 0.45);
+        }
+        .dark-mode .macos-glass {
+            background: rgba(30, 32, 38, 0.78);
+            backdrop-filter: blur(24px) saturate(180%);
+            -webkit-backdrop-filter: blur(24px) saturate(180%);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            color: #f3f4f6;
+        }
+
+        .macos-menubar {
+            background: rgba(255, 255, 255, 0.48);
+            backdrop-filter: blur(20px) saturate(180%);
+            -webkit-backdrop-filter: blur(20px) saturate(180%);
+        }
+        .dark-mode .macos-menubar {
+            background: rgba(20, 22, 28, 0.58);
+        }
+
+        .macos-dock {
+            background: rgba(255, 255, 255, 0.35);
+            backdrop-filter: blur(24px) saturate(200%);
+            -webkit-backdrop-filter: blur(24px) saturate(200%);
+            border: 1px solid rgba(255, 255, 255, 0.35);
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.25);
+        }
+        .dark-mode .macos-dock {
+            background: rgba(24, 24, 28, 0.48);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+        }
+
+        /* Dock 图标悬浮放大动效 */
+        .dock-item {
+            transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), margin 0.22s ease;
+            transform-origin: bottom center;
+        }
+        .dock-item:hover {
+            transform: scale(1.28) translateY(-6px);
+            margin-left: 6px;
+            margin-right: 6px;
+        }
+
+        /* 窗口弹出与最小化动画 */
+        @keyframes windowOpen {
+            from {
+                opacity: 0;
+                transform: scale(0.93) translateY(12px);
+            }
+            to {
+                opacity: 1;
+                transform: scale(1) translateY(0);
+            }
+        }
+        .macos-window {
+            animation: windowOpen 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+            box-shadow: 0 22px 55px rgba(0, 0, 0, 0.32), 0 0 0 1px rgba(0, 0, 0, 0.08);
+            transition: box-shadow 0.2s ease;
+        }
+        .macos-window.active-window {
+            box-shadow: 0 30px 70px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.28);
+        }
+        .macos-window.minimized {
+            display: none !important;
+        }
+
+        /* 自定义滚动条 */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(156, 163, 175, 0.45);
+            border-radius: 999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(156, 163, 175, 0.7);
+        }
+
+        /* 亮度滤镜层 */
+        #brightness-overlay {
+            pointer-events: none;
+            background: #000;
+            opacity: 0;
+            transition: opacity 0.15s ease;
+        }
+
+        /* 唱片旋转与通知弹窗动画 */
+        @keyframes spinSlow {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        .animate-spin-slow {
+            animation: spinSlow 10s linear infinite;
+        }
+        @keyframes slideInRight {
+            from { transform: translateX(120%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+        .animate-banner-in {
+            animation: slideInRight 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+    </style>
+</head>
+<body class="w-screen h-screen overflow-hidden relative select-none">
+
+    <!-- 全局亮度遮罩层 -->
+    <div id="brightness-overlay" class="fixed inset-0 z-[9999]"></div>
+
+    <!-- ==================== 1. 锁屏界面 ==================== -->
+    <div id="lock-screen" class="fixed inset-0 z-[5000] wallpaper-sequoia flex flex-col items-center justify-between py-14 px-6 text-white transition-all duration-500">
+        <!-- 顶部日期与时间 -->
+        <div class="text-center mt-4 drop-shadow-lg">
+            <div id="lock-date" class="text-lg sm:text-xl font-medium opacity-90 tracking-wide">12月14日 星期一</div>
+            <div id="lock-time" class="text-6xl sm:text-8xl font-bold tracking-tight mt-1" style="font-variant-numeric: tabular-nums;">14:43</div>
+        </div>
+
+        <!-- 中部用户头像与密码框 -->
+        <div class="flex flex-col items-center gap-4 w-full max-w-xs">
+            <div class="w-24 h-24 rounded-full bg-gradient-to-tr from-blue-500 via-indigo-500 to-purple-500 p-1 shadow-2xl">
+                <div class="w-full h-full rounded-full bg-slate-900/60 backdrop-blur-md flex items-center justify-center text-4xl">
+                    <i class="fa-solid fa-user-astronaut text-white"></i>
+                </div>
+            </div>
+            <div class="text-xl font-semibold tracking-wide drop-shadow">访客用户 (Guest)</div>
+
+            <form id="unlock-form" class="w-full flex flex-col items-center gap-2.5">
+                <div class="relative w-56">
+                    <input id="lock-password" type="password" placeholder="输入任意密码或直接按回车"
+                        class="w-full px-4 py-1.5 pr-9 rounded-full bg-white/25 backdrop-blur-md border border-white/30 text-white placeholder-white/70 text-sm focus:outline-none focus:ring-2 focus:ring-white/60 text-center shadow-lg" />
+                    <button type="submit" title="登录"
+                        class="absolute right-1.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-white/30 hover:bg-white/50 flex items-center justify-center text-xs transition">
+                        <i class="fa-solid fa-arrow-right"></i>
+                    </button>
+                </div>
+                <div class="text-xs text-white/75">点击箭头或按 Enter 键解锁进入 macOS</div>
+            </form>
+        </div>
+
+        <!-- 底部电源按钮 -->
+        <div class="flex items-center gap-8 text-xs text-white/80">
+            <button onclick="showToast('系统正在处于睡眠待机状态')" class="flex flex-col items-center gap-1.5 hover:text-white transition">
+                <div class="w-9 h-9 rounded-full bg-white/15 backdrop-blur-md flex items-center justify-center">
+                    <i class="fa-solid fa-moon"></i>
+                </div>
+                <span>睡眠</span>
+            </button>
+            <button onclick="location.reload()" class="flex flex-col items-center gap-1.5 hover:text-white transition">
+                <div class="w-9 h-9 rounded-full bg-white/15 backdrop-blur-md flex items-center justify-center">
+                    <i class="fa-solid fa-rotate-right"></i>
+                </div>
+                <span>重新启动</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- ==================== 2. 桌面主容器 ==================== -->
+    <div id="desktop-root" class="w-full h-full wallpaper-sequoia relative overflow-hidden flex flex-col justify-between transition-colors duration-300">
+
+        <!-- 2.1 顶部状态栏 (Menu Bar) -->
+        <header id="menu-bar" class="h-7 px-3.5 macos-menubar text-white text-xs font-medium flex items-center justify-between z-[3000] shadow-sm relative">
+            <!-- 左侧：Apple 图标 + 当前应用名称 + 菜单项 -->
+            <div class="flex items-center gap-3.5">
+                <button id="apple-menu-btn" onclick="toggleDropdown('apple-dropdown', event)" class="hover:bg-white/20 px-2 py-0.5 rounded transition flex items-center">
+                    <i class="fa-brands fa-apple text-sm"></i>
+                </button>
+                <span id="active-app-name" class="font-bold tracking-tight cursor-default">访达</span>
+                <div class="hidden sm:flex items-center gap-3 opacity-90">
+                    <span onclick="openApp('finder')" class="hover:bg-white/20 px-1.5 py-0.5 rounded cursor-pointer">文件</span>
+                    <span onclick="openApp('notes')" class="hover:bg-white/20 px-1.5 py-0.5 rounded cursor-pointer">编辑</span>
+                    <span onclick="openLaunchpad()" class="hover:bg-white/20 px-1.5 py-0.5 rounded cursor-pointer">显示</span>
+                    <span onclick="openApp('appstore')" class="hover:bg-white/20 px-1.5 py-0.5 rounded cursor-pointer">应用商店</span>
+                    <span onclick="openApp('about')" class="hover:bg-white/20 px-1.5 py-0.5 rounded cursor-pointer">帮助</span>
+                </div>
+            </div>
+
+            <!-- 右侧：状态图标 + 控制中心 + 聚焦搜索 + 日期时间 -->
+            <div class="flex items-center gap-2.5">
+                <button onclick="openApp('appstore')" title="App Store" class="hover:bg-white/20 px-1.5 py-0.5 rounded transition hidden sm:inline-flex items-center gap-1">
+                    <i class="fa-brands fa-app-store-ios"></i>
+                </button>
+                <button onclick="toggleControlCenter(event)" title="Wi-Fi" class="hover:bg-white/20 px-1.5 py-0.5 rounded transition">
+                    <i id="menubar-wifi-icon" class="fa-solid fa-wifi"></i>
+                </button>
+                <button onclick="toggleSpotlight()" title="聚焦搜索 (Cmd/Ctrl + K)" class="hover:bg-white/20 px-1.5 py-0.5 rounded transition">
+                    <i class="fa-solid fa-magnifying-glass"></i>
+                </button>
+                <button onclick="toggleControlCenter(event)" title="控制中心" class="hover:bg-white/20 px-1.5 py-0.5 rounded transition flex items-center gap-1">
+                    <i class="fa-solid fa-sliders"></i>
+                </button>
+                <div id="menubar-clock" onclick="showToast('今天是美好的一天！')" class="hover:bg-white/20 px-2 py-0.5 rounded cursor-pointer tracking-tight" style="font-variant-numeric: tabular-nums;">
+                    12月14日 周一 14:43
+                </div>
+            </div>
+        </header>
+
+        <!-- Apple 下拉菜单 -->
+        <div id="apple-dropdown" class="hidden fixed top-8 left-2.5 w-56 macos-glass rounded-xl shadow-2xl py-1.5 text-xs z-[4000] text-gray-800 dark:text-gray-100">
+            <div onclick="openApp('about'); closeAllMenus()" class="px-3.5 py-1.5 hover:bg-blue-500 hover:text-white cursor-pointer flex justify-between items-center rounded mx-1">
+                <span>关于本机</span>
+            </div>
+            <div class="my-1 border-t border-gray-400/25"></div>
+            <div onclick="openApp('settings'); closeAllMenus()" class="px-3.5 py-1.5 hover:bg-blue-500 hover:text-white cursor-pointer flex justify-between items-center rounded mx-1">
+                <span>系统设置...</span>
+            </div>
+            <div onclick="openApp('appstore'); closeAllMenus()" class="px-3.5 py-1.5 hover:bg-blue-500 hover:text-white cursor-pointer flex justify-between items-center rounded mx-1">
+                <span>App Store...</span>
+                <span class="text-[10px] bg-blue-500/20 text-blue-600 dark:text-blue-300 px-1.5 rounded-full">9 款精品</span>
+            </div>
+            <div class="my-1 border-t border-gray-400/25"></div>
+            <div onclick="openLaunchpad(); closeAllMenus()" class="px-3.5 py-1.5 hover:bg-blue-500 hover:text-white cursor-pointer flex justify-between items-center rounded mx-1">
+                <span>启动台</span>
+                <span class="opacity-60 text-[10px]">F4</span>
+            </div>
+            <div onclick="toggleSpotlight(); closeAllMenus()" class="px-3.5 py-1.5 hover:bg-blue-500 hover:text-white cursor-pointer flex justify-between items-center rounded mx-1">
+                <span>聚焦搜索</span>
+                <span class="opacity-60 text-[10px]">⌘K</span>
+            </div>
+            <div class="my-1 border-t border-gray-400/25"></div>
+            <div onclick="lockScreen(); closeAllMenus()" class="px-3.5 py-1.5 hover:bg-blue-500 hover:text-white cursor-pointer flex justify-between items-center rounded mx-1">
+                <span>锁定屏幕</span>
+                <span class="opacity-60 text-[10px]">⌃⌘Q</span>
+            </div>
+            <div onclick="location.reload()" class="px-3.5 py-1.5 hover:bg-blue-500 hover:text-white cursor-pointer flex justify-between items-center rounded mx-1">
+                <span>重新启动...</span>
+            </div>
+        </div>
+
+        <!-- 控制中心弹出面板 (Control Center) -->
+        <div id="control-center" onclick="event.stopPropagation()" class="hidden fixed top-8 right-2.5 w-72 macos-glass rounded-2xl shadow-2xl p-3.5 text-xs z-[4000] text-gray-800 dark:text-gray-100 space-y-3">
+            <div class="grid grid-cols-2 gap-2.5">
+                <!-- 网络连接卡片 -->
+                <div class="bg-white/50 dark:bg-white/10 rounded-xl p-2.5 space-y-2 border border-white/30">
+                    <div onclick="toggleWifi()" class="flex items-center gap-2.5 cursor-pointer">
+                        <div id="cc-wifi-badge" class="w-7 h-7 rounded-full bg-blue-500 text-white flex items-center justify-center transition">
+                            <i class="fa-solid fa-wifi text-xs"></i>
+                        </div>
+                        <div>
+                            <div class="font-semibold">Wi-Fi</div>
+                            <div id="cc-wifi-status" class="text-[10px] opacity-70">Home-5G</div>
+                        </div>
+                    </div>
+                    <div onclick="toggleBluetooth()" class="flex items-center gap-2.5 cursor-pointer">
+                        <div id="cc-bt-badge" class="w-7 h-7 rounded-full bg-blue-500 text-white flex items-center justify-center transition">
+                            <i class="fa-brands fa-bluetooth-b text-xs"></i>
+                        </div>
+                        <div>
+                            <div class="font-semibold">蓝牙</div>
+                            <div id="cc-bt-status" class="text-[10px] opacity-70">已开启</div>
+                        </div>
+                    </div>
+                    <div onclick="toggleAirdrop()" class="flex items-center gap-2.5 cursor-pointer">
+                        <div id="cc-airdrop-badge" class="w-7 h-7 rounded-full bg-blue-500 text-white flex items-center justify-center transition">
+                            <i class="fa-solid fa-tower-broadcast text-xs"></i>
+                        </div>
+                        <div>
+                            <div class="font-semibold">隔空投送</div>
+                            <div id="cc-airdrop-status" class="text-[10px] opacity-70">仅限联系人</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 深色模式与启动台快捷卡片 -->
+                <div class="flex flex-col gap-2.5">
+                    <div onclick="toggleDarkMode()" class="flex-1 bg-white/50 dark:bg-white/10 rounded-xl p-2.5 flex items-center gap-2.5 cursor-pointer border border-white/30 hover:brightness-105 transition">
+                        <div id="cc-dark-badge" class="w-7 h-7 rounded-full bg-gray-500/30 flex items-center justify-center">
+                            <i class="fa-solid fa-circle-half-stroke"></i>
+                        </div>
+                        <div>
+                            <div class="font-semibold">深色模式</div>
+                            <div id="cc-dark-status" class="text-[10px] opacity-70">已关闭</div>
+                        </div>
+                    </div>
+                    <div onclick="openApp('appstore'); closeAllMenus()" class="flex-1 bg-white/50 dark:bg-white/10 rounded-xl p-2.5 flex items-center gap-2.5 cursor-pointer border border-white/30 hover:brightness-105 transition">
+                        <div class="w-7 h-7 rounded-full bg-blue-500 text-white flex items-center justify-center">
+                            <i class="fa-brands fa-app-store-ios"></i>
+                        </div>
+                        <div>
+                            <div class="font-semibold">App Store</div>
+                            <div class="text-[10px] opacity-70">下载更多应用</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 屏幕亮度滑块 -->
+            <div class="bg-white/50 dark:bg-white/10 rounded-xl p-2.5 border border-white/30 space-y-1.5">
+                <div class="flex justify-between text-[11px] font-medium">
+                    <span>显示器亮度</span>
+                    <span id="brightness-val">100%</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <i class="fa-solid fa-sun opacity-60"></i>
+                    <input id="brightness-slider" type="range" min="30" max="100" value="100" oninput="setBrightness(this.value)"
+                        class="w-full accent-blue-500 h-1.5 bg-gray-400/40 rounded-lg cursor-pointer" />
+                </div>
+            </div>
+
+            <!-- 音量滑块 -->
+            <div class="bg-white/50 dark:bg-white/10 rounded-xl p-2.5 border border-white/30 space-y-1.5">
+                <div class="flex justify-between text-[11px] font-medium">
+                    <span>声音输出</span>
+                    <span id="volume-val">75%</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <i class="fa-solid fa-volume-high opacity-60"></i>
+                    <input id="volume-slider" type="range" min="0" max="100" value="75" oninput="document.getElementById('volume-val').textContent = this.value + '%'"
+                        class="w-full accent-blue-500 h-1.5 bg-gray-400/40 rounded-lg cursor-pointer" />
+                </div>
+            </div>
+        </div>
+
+        <!-- 2.2 桌面图标区 & 窗口工作区 -->
+        <main id="desktop-area" oncontextmenu="showDesktopContextMenu(event)" class="flex-1 relative w-full overflow-hidden">
+            <!-- 桌面快捷图标容器（右侧排列，符合 macOS 习惯） -->
+            <div id="desktop-icons" class="absolute top-4 right-4 flex flex-col gap-4 items-end z-[10]"></div>
+
+            <!-- 窗口容器 -->
+            <div id="windows-container" class="absolute inset-0 pointer-events-none z-[50]"></div>
+        </main>
+
+        <!-- 桌面右键菜单 -->
+        <div id="desktop-context-menu" class="hidden fixed w-48 macos-glass rounded-xl shadow-2xl py-1.5 text-xs z-[4100] text-gray-800 dark:text-gray-100">
+            <div onclick="createNewDesktopFolder(); closeAllMenus()" class="px-3.5 py-1.5 hover:bg-blue-500 hover:text-white cursor-pointer rounded mx-1">新建文件夹</div>
+            <div onclick="openApp('appstore'); closeAllMenus()" class="px-3.5 py-1.5 hover:bg-blue-500 hover:text-white cursor-pointer rounded mx-1">打开 App Store</div>
+            <div onclick="openApp('about'); closeAllMenus()" class="px-3.5 py-1.5 hover:bg-blue-500 hover:text-white cursor-pointer rounded mx-1">显示简介</div>
+            <div class="my-1 border-t border-gray-400/25"></div>
+            <div onclick="openApp('settings'); closeAllMenus()" class="px-3.5 py-1.5 hover:bg-blue-500 hover:text-white cursor-pointer rounded mx-1">更改墙纸...</div>
+            <div onclick="cycleWallpaper(); closeAllMenus()" class="px-3.5 py-1.5 hover:bg-blue-500 hover:text-white cursor-pointer rounded mx-1">随机切换壁纸</div>
+        </div>
+
+        <!-- 2.3 聚焦搜索 (Spotlight Search) -->
+        <div id="spotlight-overlay" onclick="toggleSpotlight()" class="hidden fixed inset-0 bg-black/25 backdrop-blur-[2px] z-[4200] flex items-start justify-center pt-24 px-4">
+            <div onclick="event.stopPropagation()" class="w-full max-w-lg macos-glass rounded-2xl shadow-2xl overflow-hidden text-gray-800 dark:text-gray-100 border border-white/50">
+                <div class="flex items-center px-4 py-3.5 gap-3 border-b border-gray-400/20">
+                    <i class="fa-solid fa-magnifying-glass text-lg opacity-60"></i>
+                    <input id="spotlight-input" type="text" placeholder="聚焦搜索：输入应用名、App Store 商店应用或算式 (如 128*16)"
+                        oninput="handleSpotlightSearch(this.value)"
+                        class="w-full bg-transparent text-base sm:text-lg focus:outline-none placeholder-gray-500 dark:placeholder-gray-400" />
+                </div>
+                <div id="spotlight-results" class="max-h-72 overflow-y-auto p-2 space-y-1"></div>
+            </div>
+        </div>
+
+        <!-- 2.4 启动台 (Launchpad 全屏网格) -->
+        <div id="launchpad-overlay" onclick="closeLaunchpad()" class="hidden fixed inset-0 bg-black/45 backdrop-blur-2xl z-[4300] flex flex-col items-center justify-center p-6 text-white transition-opacity">
+            <div onclick="event.stopPropagation()" class="w-full max-w-xs mb-10">
+                <div class="relative">
+                    <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-white/60 text-xs"></i>
+                    <input id="launchpad-search" type="text" placeholder="搜索已安装应用" oninput="renderLaunchpadApps(this.value)"
+                        class="w-full bg-white/15 border border-white/25 rounded-lg py-1.5 pl-9 pr-4 text-sm text-white placeholder-white/60 focus:outline-none focus:bg-white/25" />
+                </div>
+            </div>
+            <div id="launchpad-grid" onclick="event.stopPropagation()" class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-7 sm:gap-10 max-w-4xl"></div>
+            <div class="mt-10 text-xs text-white/60">点击任意图标启动应用（悬停第三方应用可点击左上角 × 卸载）</div>
+        </div>
+
+        <!-- 2.5 底部程序坞 (Dock) -->
+        <div class="w-full flex justify-center pb-2.5 px-2 z-[3500] pointer-events-none">
+            <div id="dock-bar" class="macos-dock pointer-events-auto px-2.5 py-1.5 rounded-2xl flex items-end gap-1.5 sm:gap-2 max-w-full overflow-x-auto sm:overflow-visible">
+                <!-- Dock 图标由 JS 动态渲染 -->
+            </div>
+        </div>
+
+        <!-- 全局提示 Toast -->
+        <div id="toast-notification" class="hidden fixed top-11 left-1/2 -translate-x-1/2 macos-glass px-4 py-2 rounded-full shadow-xl text-xs font-medium z-[4500] flex items-center gap-2 transition-all">
+            <i class="fa-brands fa-apple text-sm"></i>
+            <span id="toast-message">提示信息</span>
+        </div>
+
+        <!-- macOS 右上角系统通知横幅容器 -->
+        <div id="macos-notification-stack" class="fixed top-10 right-3.5 z-[4600] flex flex-col gap-2.5 pointer-events-none w-80 max-w-[calc(100vw-24px)]"></div>
+    </div>
+
+    <script>
+        /* ==================== 系统状态与数据模型 ==================== */
+        const DEFAULT_INSTALLED_APPS = ['vscode', 'music', 'weather'];
+
+        const state = {
+            isLocked: true,
+            darkMode: false,
+            wallpaper: 'wallpaper-sequoia',
+            wifi: true,
+            bluetooth: true,
+            airdrop: true,
+            zIndexCounter: 100,
+            activeWindowId: null,
+            windows: [], // { id, appId, title, x, y, width, height, minimized, maximized }
+            installedAppIds: JSON.parse(localStorage.getItem('macos_sim_installed_apps')) || [...DEFAULT_INSTALLED_APPS],
+            downloadingApps: {}, // { [appId]: progress(0-100) }
+            downloadedDmgs: [
+                { id: 'dmg-1', appId: 'pixelpaint', fileName: 'PixelPaint_2.4_Universal.dmg', size: '48.6 MB', downloadedAt: '今天 14:10' }
+            ],
+            trashItems: [
+                { id: 'trash-1', name: '旧版简历草稿.docx', type: 'doc', size: '1.2 MB', deletedAt: '昨天 18:20' },
+                { id: 'trash-2', name: '未命名屏幕截图.png', type: 'image', size: '3.4 MB', deletedAt: '12月12日' }
+            ],
+            desktopIcons: [
+                { id: 'hd', name: 'Macintosh HD', icon: 'fa-hard-drive', color: 'from-slate-300 to-slate-500', action: () => openApp('finder', { path: 'computer' }) },
+                { id: 'welcome', name: '欢迎使用.txt', icon: 'fa-file-lines', color: 'from-blue-400 to-blue-600', action: () => openTextFile('欢迎使用.txt') },
+                { id: 'projects', name: '项目文件夹', icon: 'fa-folder', color: 'from-sky-400 to-blue-500', action: () => openApp('finder', { path: 'documents' }) }
+            ],
+            notes: JSON.parse(localStorage.getItem('macos_sim_notes')) || [
+                {
+                    id: 'note-1',
+                    title: '欢迎体验网页版 macOS',
+                    content: '这是一个基于纯前端技术构建的 macOS Sequoia 虚拟电脑桌面。\n\n你可以尝试以下功能：\n1. 打开底部程序坞的【App Store】下载安装 VS Code、音乐播放器、绘图板、2048 等第三方应用\n2. 在【Safari 浏览器】的软件下载站下载 .dmg 安装包体验经典拖拽安装\n3. 打开【终端】输入 brew install game2048 或 neofetch 体验命令行\n4. 使用快捷键 Cmd/Ctrl + K 呼出聚焦搜索',
+                    updatedAt: '今天 14:30'
+                },
+                {
+                    id: 'note-2',
+                    title: '工作待办清单',
+                    content: '• 完成项目架构设计评审\n• 整理 Q4 产品需求文档\n• 预约下午茶咖啡 ☕',
+                    updatedAt: '昨天 10:15'
+                }
+            ]
+        };
+
+        // 虚拟文件系统内容
+        const virtualFiles = {
+            '欢迎使用.txt': `========================================
+   欢迎使用 macOS Sequoia 网页虚拟电脑
+========================================
+
+你好，访客用户！
+
+本系统完整模拟了 macOS 的桌面交互与软件生态：
+• App Store 应用商店：支持下载、圆环进度安装、打开与卸载第三方应用（支持刷新持久化）。
+• Safari 软件下载站：支持下载 .dmg 磁盘映像并体验经典的拖拽图标安装动效。
+• 终端 Homebrew：支持 brew list / brew install <应用ID> 命令行安装软件。
+
+提示：右键点击桌面空白处可以新建文件夹或更换壁纸！`,
+            '系统说明.md': `# macOS Web Simulator\n\n- 芯片：Apple M4 Max 虚拟核心\n- 内存：64 GB 统一内存\n- 系统版本：macOS Sequoia 15.2`,
+            '工作计划.txt': `2026 年度核心目标：\n1. 探索前沿 Web 交互体验\n2. 保持高效专注与创造力`
+        };
+
+        // 系统核心内置应用
+        const CORE_APPS = [
+            {
+                id: 'finder',
+                name: '访达',
+                icon: 'fa-face-smile',
+                gradient: 'from-sky-400 to-blue-600',
+                defaultWidth: 760,
+                defaultHeight: 470,
+                inDock: true,
+                isCore: true
+            },
+            {
+                id: 'launchpad',
+                name: '启动台',
+                icon: 'fa-rocket',
+                gradient: 'from-indigo-400 via-purple-500 to-pink-500',
+                inDock: true,
+                isOverlay: true,
+                isCore: true
+            },
+            {
+                id: 'appstore',
+                name: 'App Store',
+                icon: 'fa-app-store-ios',
+                iconPrefix: 'fa-brands',
+                gradient: 'from-blue-500 to-indigo-600',
+                defaultWidth: 840,
+                defaultHeight: 540,
+                inDock: true,
+                isCore: true
+            },
+            {
+                id: 'safari',
+                name: 'Safari 浏览器',
+                icon: 'fa-compass',
+                gradient: 'from-blue-400 to-cyan-500',
+                defaultWidth: 840,
+                defaultHeight: 530,
+                inDock: true,
+                isCore: true
+            },
+            {
+                id: 'notes',
+                name: '备忘录',
+                icon: 'fa-note-sticky',
+                gradient: 'from-amber-300 to-yellow-500',
+                defaultWidth: 680,
+                defaultHeight: 450,
+                inDock: true,
+                isCore: true
+            },
+            {
+                id: 'terminal',
+                name: '终端',
+                icon: 'fa-terminal',
+                gradient: 'from-zinc-700 to-neutral-900',
+                defaultWidth: 660,
+                defaultHeight: 420,
+                inDock: true,
+                isCore: true
+            },
+            {
+                id: 'calculator',
+                name: '计算器',
+                icon: 'fa-calculator',
+                gradient: 'from-orange-400 to-orange-600',
+                defaultWidth: 270,
+                defaultHeight: 410,
+                inDock: true,
+                isCore: true
+            },
+            {
+                id: 'settings',
+                name: '系统设置',
+                icon: 'fa-gear',
+                gradient: 'from-slate-400 to-slate-600',
+                defaultWidth: 700,
+                defaultHeight: 490,
+                inDock: true,
+                isCore: true
+            },
+            {
+                id: 'trash',
+                name: '废纸篓',
+                icon: 'fa-trash-can',
+                gradient: 'from-gray-300 to-gray-500',
+                defaultWidth: 560,
+                defaultHeight: 380,
+                inDock: true,
+                isCore: true
+            },
+            {
+                id: 'textedit',
+                name: '文本编辑',
+                icon: 'fa-file-lines',
+                gradient: 'from-emerald-400 to-teal-600',
+                defaultWidth: 540,
+                defaultHeight: 400,
+                inDock: false,
+                isCore: true
+            },
+            {
+                id: 'about',
+                name: '关于本机',
+                icon: 'fa-laptop',
+                gradient: 'from-blue-500 to-indigo-600',
+                defaultWidth: 340,
+                defaultHeight: 430,
+                inDock: false,
+                isCore: true
+            },
+            {
+                id: 'dmginstaller',
+                name: '安装器',
+                icon: 'fa-compact-disc',
+                gradient: 'from-sky-400 to-blue-600',
+                defaultWidth: 520,
+                defaultHeight: 350,
+                inDock: false,
+                isCore: true
+            }
+        ];
+
+        // App Store 可下载第三方精品应用商店库（9款完整可交互应用）
+        const STORE_APPS = [
+            {
+                id: 'vscode',
+                name: 'VS Code',
+                subtitle: '轻量级全能代码编辑器',
+                category: 'developer',
+                categoryLabel: '开发工具',
+                developer: 'Microsoft Corp.',
+                rating: '4.9',
+                size: '142 MB',
+                version: '1.96.0',
+                icon: 'fa-code',
+                gradient: 'from-sky-500 to-blue-700',
+                defaultWidth: 780,
+                defaultHeight: 500,
+                featured: true,
+                bannerDesc: '支持 JavaScript 实时运行与 HTML 实时预览的现代化代码工作台。'
+            },
+            {
+                id: 'music',
+                name: 'Apple Music',
+                subtitle: '沉浸式空间音频与合成器电台',
+                category: 'games',
+                categoryLabel: '游戏娱乐',
+                developer: 'Apple Inc.',
+                rating: '4.8',
+                size: '86 MB',
+                version: '1.5.2',
+                icon: 'fa-music',
+                gradient: 'from-rose-500 via-pink-600 to-red-600',
+                defaultWidth: 660,
+                defaultHeight: 460,
+                featured: true,
+                bannerDesc: '内置 Web Audio 实时合成器曲库，伴随黑胶唱片旋转动画享受专注旋律。'
+            },
+            {
+                id: 'pixelpaint',
+                name: 'PixelPaint Pro',
+                subtitle: '矢量与手绘数字创意画板',
+                category: 'creativity',
+                categoryLabel: '创意设计',
+                developer: 'PixelStudio Lab',
+                rating: '4.9',
+                size: '48.6 MB',
+                version: '2.4.1',
+                icon: 'fa-paintbrush',
+                gradient: 'from-fuchsia-500 via-purple-600 to-indigo-600',
+                defaultWidth: 760,
+                defaultHeight: 510,
+                featured: true,
+                bannerDesc: '自由调整画笔粗细与调色盘，支持橡皮擦、一键清屏与 PNG 作品导出。'
+            },
+            {
+                id: 'game2048',
+                name: '2048 经典版',
+                subtitle: '极简数字益智合并挑战',
+                category: 'games',
+                categoryLabel: '游戏娱乐',
+                developer: 'Ketchapp Indie',
+                rating: '4.7',
+                size: '18.4 MB',
+                version: '3.1.0',
+                icon: 'fa-chess-board',
+                gradient: 'from-amber-400 to-orange-600',
+                defaultWidth: 420,
+                defaultHeight: 520,
+                featured: false,
+                bannerDesc: '支持键盘方向键与触控滑动，合并相同数字方块向 2048 发起冲击！'
+            },
+            {
+                id: 'weather',
+                name: '天气',
+                subtitle: '实时气象雷达与逐小时预报',
+                category: 'productivity',
+                categoryLabel: '效率工具',
+                developer: 'Apple Inc.',
+                rating: '4.8',
+                size: '34.2 MB',
+                version: '4.2.0',
+                icon: 'fa-cloud-sun',
+                gradient: 'from-cyan-400 via-sky-500 to-blue-600',
+                defaultWidth: 640,
+                defaultHeight: 450,
+                featured: false,
+                bannerDesc: '涵盖赛城、吉隆坡、东京、首尔、伦敦等全球城市天气与空气质量指数。'
+            },
+            {
+                id: 'pomodoro',
+                name: '番茄钟专注',
+                subtitle: '心流时间管理与白噪音计时',
+                category: 'productivity',
+                categoryLabel: '效率工具',
+                developer: 'FlowWorks Co.',
+                rating: '4.9',
+                size: '22.0 MB',
+                version: '2.0.5',
+                icon: 'fa-stopwatch',
+                gradient: 'from-red-500 to-orange-500',
+                defaultWidth: 400,
+                defaultHeight: 460,
+                featured: false,
+                bannerDesc: '25 分钟深度专注 + 5 分钟短休息循环，内置温和的 Web Audio 完成提示音。'
+            },
+            {
+                id: 'jsonfmt',
+                name: 'JSON 格式化助手',
+                subtitle: '开发者数据结构校验与美化',
+                category: 'developer',
+                categoryLabel: '开发工具',
+                developer: 'DevKit Tools',
+                rating: '4.8',
+                size: '15.8 MB',
+                version: '1.4.2',
+                icon: 'fa-brackets-curly',
+                iconFallback: 'fa-file-code',
+                gradient: 'from-emerald-500 to-teal-700',
+                defaultWidth: 680,
+                defaultHeight: 460,
+                featured: false,
+                bannerDesc: '一键美化缩进、压缩 JSON 字符串，实时检测语法错误并支持一键复制。'
+            },
+            {
+                id: 'photobooth',
+                name: 'Photo Booth 相机',
+                subtitle: '趣味滤镜实时自拍与快照',
+                category: 'creativity',
+                categoryLabel: '创意设计',
+                developer: 'Apple Inc.',
+                rating: '4.6',
+                size: '52.1 MB',
+                version: '13.0',
+                icon: 'fa-camera-retro',
+                gradient: 'from-pink-500 to-rose-600',
+                defaultWidth: 620,
+                defaultHeight: 480,
+                featured: false,
+                bannerDesc: '支持调用真实摄像头或虚拟演示画面，提供复古、赛博霓虹、素描等滤镜。'
+            },
+            {
+                id: 'minesweeper',
+                name: '经典扫雷',
+                subtitle: '逻辑推理排雷怀旧之作',
+                category: 'games',
+                categoryLabel: '游戏娱乐',
+                developer: 'RetroMac Games',
+                rating: '4.7',
+                size: '12.5 MB',
+                version: '1.8.0',
+                icon: 'fa-bomb',
+                gradient: 'from-slate-600 to-zinc-800',
+                defaultWidth: 420,
+                defaultHeight: 490,
+                featured: false,
+                bannerDesc: '左键翻开方格，右键插旗标记地雷，考验你的数字推理速度！'
+            }
+        ];
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        function getAllAvailableApps() {
+            const installedStoreApps = STORE_APPS.filter(app => state.installedAppIds.includes(app.id));
+            return [...CORE_APPS, ...installedStoreApps];
+        }
+
+        function findAppConfig(appId) {
+            return CORE_APPS.find(a => a.id === appId) || STORE_APPS.find(a => a.id === appId);
+        }
+
+        function saveInstalledApps() {
+            localStorage.setItem('macos_sim_installed_apps', JSON.stringify(state.installedAppIds));
+        }
+
+        /* ==================== 时钟与锁屏管理 ==================== */
+        function updateClocks() {
+            const now = new Date();
+            const months = now.getMonth() + 1;
+            const days = now.getDate();
+            const weekdays = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+            const weekdayFull = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
+            const hours = String(now.getHours()).padStart(2, '0');
+            const minutes = String(now.getMinutes()).padStart(2, '0');
+
+            const menuClock = document.getElementById('menubar-clock');
+            const lockTime = document.getElementById('lock-time');
+            const lockDate = document.getElementById('lock-date');
+
+            if (menuClock) menuClock.textContent = `${months}月${days}日 ${weekdays[now.getDay()]} ${hours}:${minutes}`;
+            if (lockTime) lockTime.textContent = `${hours}:${minutes}`;
+            if (lockDate) lockDate.textContent = `${months}月${days}日 ${weekdayFull[now.getDay()]}`;
+        }
+        setInterval(updateClocks, 1000);
+        updateClocks();
+
+        document.getElementById('unlock-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+            unlockScreen();
+        });
+
+        function unlockScreen() {
+            state.isLocked = false;
+            const lockEl = document.getElementById('lock-screen');
+            lockEl.style.opacity = '0';
+            lockEl.style.transform = 'scale(1.06)';
+            setTimeout(() => {
+                lockEl.classList.add('hidden');
+            }, 450);
+        }
+
+        function lockScreen() {
+            state.isLocked = true;
+            const lockEl = document.getElementById('lock-screen');
+            lockEl.classList.remove('hidden');
+            requestAnimationFrame(() => {
+                lockEl.style.opacity = '1';
+                lockEl.style.transform = 'scale(1)';
+                document.getElementById('lock-password').value = '';
+                document.getElementById('lock-password').focus();
+            });
+        }
+
+        /* ==================== 顶部菜单、控制中心与桌面交互 ==================== */
+        function closeAllMenus() {
+            document.getElementById('apple-dropdown').classList.add('hidden');
+            document.getElementById('control-center').classList.add('hidden');
+            document.getElementById('desktop-context-menu').classList.add('hidden');
+        }
+
+        document.addEventListener('click', () => {
+            closeAllMenus();
+        });
+
+        function toggleDropdown(id, event) {
+            event.stopPropagation();
+            const target = document.getElementById(id);
+            const isHidden = target.classList.contains('hidden');
+            closeAllMenus();
+            if (isHidden) target.classList.remove('hidden');
+        }
+
+        function toggleControlCenter(event) {
+            event.stopPropagation();
+            const cc = document.getElementById('control-center');
+            const isHidden = cc.classList.contains('hidden');
+            closeAllMenus();
+            if (isHidden) cc.classList.remove('hidden');
+        }
+
+        function showDesktopContextMenu(event) {
+            if (event.target.closest('.macos-window')) return;
+            event.preventDefault();
+            closeAllMenus();
+            const menu = document.getElementById('desktop-context-menu');
+            menu.style.left = Math.min(event.clientX, window.innerWidth - 200) + 'px';
+            menu.style.top = Math.min(event.clientY, window.innerHeight - 160) + 'px';
+            menu.classList.remove('hidden');
+        }
+
+        function toggleWifi() {
+            state.wifi = !state.wifi;
+            document.getElementById('cc-wifi-badge').className = `w-7 h-7 rounded-full ${state.wifi ? 'bg-blue-500 text-white' : 'bg-gray-500/30'} flex items-center justify-center transition`;
+            document.getElementById('cc-wifi-status').textContent = state.wifi ? 'Home-5G' : '已关闭';
+            document.getElementById('menubar-wifi-icon').className = state.wifi ? 'fa-solid fa-wifi' : 'fa-solid fa-wifi opacity-40';
+            showToast(state.wifi ? 'Wi-Fi 已连接至 Home-5G' : 'Wi-Fi 已关闭');
+        }
+
+        function toggleBluetooth() {
+            state.bluetooth = !state.bluetooth;
+            document.getElementById('cc-bt-badge').className = `w-7 h-7 rounded-full ${state.bluetooth ? 'bg-blue-500 text-white' : 'bg-gray-500/30'} flex items-center justify-center transition`;
+            document.getElementById('cc-bt-status').textContent = state.bluetooth ? '已开启' : '已关闭';
+        }
+
+        function toggleAirdrop() {
+            state.airdrop = !state.airdrop;
+            document.getElementById('cc-airdrop-badge').className = `w-7 h-7 rounded-full ${state.airdrop ? 'bg-blue-500 text-white' : 'bg-gray-500/30'} flex items-center justify-center transition`;
+            document.getElementById('cc-airdrop-status').textContent = state.airdrop ? '仅限联系人' : '接收关闭';
+        }
+
+        function toggleDarkMode() {
+            state.darkMode = !state.darkMode;
+            document.body.classList.toggle('dark-mode', state.darkMode);
+            document.getElementById('cc-dark-badge').className = `w-7 h-7 rounded-full ${state.darkMode ? 'bg-indigo-500 text-white' : 'bg-gray-500/30'} flex items-center justify-center transition`;
+            document.getElementById('cc-dark-status').textContent = state.darkMode ? '已开启' : '已关闭';
+        }
+
+        function setBrightness(val) {
+            document.getElementById('brightness-val').textContent = `${val}%`;
+            const opacity = (100 - val) / 130;
+            document.getElementById('brightness-overlay').style.opacity = opacity;
+        }
+
+        const WALLPAPERS = ['wallpaper-sequoia', 'wallpaper-sonoma', 'wallpaper-ventura', 'wallpaper-monterey', 'wallpaper-aurora'];
+        function setWallpaper(wpClass) {
+            state.wallpaper = wpClass;
+            const root = document.getElementById('desktop-root');
+            const lock = document.getElementById('lock-screen');
+            WALLPAPERS.forEach(w => {
+                root.classList.remove(w);
+                lock.classList.remove(w);
+            });
+            root.classList.add(wpClass);
+            lock.classList.add(wpClass);
+        }
+
+        function cycleWallpaper() {
+            const idx = WALLPAPERS.indexOf(state.wallpaper);
+            const next = WALLPAPERS[(idx + 1) % WALLPAPERS.length];
+            setWallpaper(next);
+            showToast('已切换桌面墙纸');
+        }
+
+        // 全局 Toast 提示
+        let toastTimer = null;
+        function showToast(msg) {
+            const toast = document.getElementById('toast-notification');
+            document.getElementById('toast-message').textContent = msg;
+            toast.classList.remove('hidden');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toast.classList.add('hidden');
+            }, 2400);
+        }
+
+        // macOS 右上角系统通知横幅
+        function showSystemNotification(appName, title, body, iconClass = 'fa-app-store-ios', gradient = 'from-blue-500 to-indigo-600', onClick = null) {
+            const stack = document.getElementById('macos-notification-stack');
+            if (!stack) return;
+            const banner = document.createElement('div');
+            banner.className = 'macos-glass rounded-2xl p-3 shadow-2xl pointer-events-auto cursor-pointer animate-banner-in flex items-start gap-3 border border-white/40';
+            banner.innerHTML = `
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br ${gradient} text-white flex items-center justify-center text-lg shrink-0 shadow">
+                    <i class="${iconClass.includes('fa-brands') ? iconClass : 'fa-solid ' + iconClass}"></i>
+                </div>
+                <div class="flex-1 min-w-0">
+                    <div class="flex items-center justify-between text-[10px] opacity-65 mb-0.5">
+                        <span class="font-semibold uppercase tracking-wider">${escapeHtml(appName)}</span>
+                        <span>现在</span>
+                    </div>
+                    <div class="text-xs font-bold truncate">${escapeHtml(title)}</div>
+                    <div class="text-[11px] opacity-80 line-clamp-2 leading-snug mt-0.5">${escapeHtml(body)}</div>
+                </div>
+            `;
+            banner.onclick = () => {
+                banner.remove();
+                if (onClick) onClick();
+            };
+            stack.appendChild(banner);
+            setTimeout(() => {
+                if (banner.parentElement) {
+                    banner.style.opacity = '0';
+                    banner.style.transform = 'translateX(120%)';
+                    banner.style.transition = 'all 0.3s ease';
+                    setTimeout(() => banner.remove(), 300);
+                }
+            }, 4500);
+        }
+
+        /* ==================== 桌面图标渲染 ==================== */
+        function renderDesktopIcons() {
+            const container = document.getElementById('desktop-icons');
+            container.innerHTML = '';
+            state.desktopIcons.forEach(item => {
+                const el = document.createElement('div');
+                el.className = 'w-20 flex flex-col items-center gap-1 p-1.5 rounded-xl hover:bg-white/15 cursor-pointer text-white text-center group transition';
+                el.ondblclick = item.action;
+                el.onclick = () => {
+                    if (window.innerWidth < 768) item.action();
+                };
+                el.innerHTML = `
+                    <div class="w-12 h-12 rounded-xl bg-gradient-to-br ${item.color} shadow-lg flex items-center justify-center text-xl border border-white/30 group-hover:scale-105 transition">
+                        <i class="fa-solid ${item.icon}"></i>
+                    </div>
+                    <span class="text-[11px] font-medium drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)] leading-tight break-all">${escapeHtml(item.name)}</span>
+                `;
+                container.appendChild(el);
+            });
+        }
+
+        function createNewDesktopFolder() {
+            const count = state.desktopIcons.filter(i => i.name.startsWith('未命名文件夹')).length;
+            const name = count === 0 ? '未命名文件夹' : `未命名文件夹 ${count + 1}`;
+            state.desktopIcons.push({
+                id: 'folder-' + Date.now(),
+                name: name,
+                icon: 'fa-folder',
+                color: 'from-sky-400 to-blue-500',
+                action: () => openApp('finder', { path: 'desktop' })
+            });
+            renderDesktopIcons();
+            showToast(`已创建“${name}”`);
+        }
+
+        /* ==================== App Store 下载、安装与卸载核心引擎 ==================== */
+        function installStoreApp(appId, onProgressCallback = null) {
+            const app = STORE_APPS.find(a => a.id === appId);
+            if (!app) return;
+            if (state.installedAppIds.includes(appId)) {
+                openApp(appId);
+                return;
+            }
+            if (state.downloadingApps[appId] !== undefined) return;
+
+            state.downloadingApps[appId] = 0;
+            refreshStoreAndSystemViews();
+
+            const timer = setInterval(() => {
+                const step = Math.floor(Math.random() * 16) + 10;
+                state.downloadingApps[appId] = Math.min(100, (state.downloadingApps[appId] || 0) + step);
+                const progress = state.downloadingApps[appId];
+
+                document.querySelectorAll(`[data-store-progress="${appId}"]`).forEach(el => {
+                    const circle = el.querySelector('.progress-ring-circle');
+                    const text = el.querySelector('.progress-text');
+                    if (circle) {
+                        const offset = 69.115 - (progress / 100) * 69.115;
+                        circle.style.strokeDashoffset = offset;
+                    }
+                    if (text) text.textContent = `${progress}%`;
+                });
+
+                if (onProgressCallback) onProgressCallback(progress);
+
+                if (progress >= 100) {
+                    clearInterval(timer);
+                    delete state.downloadingApps[appId];
+                    if (!state.installedAppIds.includes(appId)) {
+                        state.installedAppIds.push(appId);
+                        saveInstalledApps();
+                    }
+                    refreshStoreAndSystemViews();
+                    showSystemNotification(
+                        'App Store',
+                        `${app.name} 已安装完成`,
+                        `点击此处立即启动 ${app.name}，图标已添加至启动台与应用程序。`,
+                        app.iconFallback || app.icon,
+                        app.gradient,
+                        () => openApp(app.id)
+                    );
+                }
+            }, 220);
+        }
+
+        function uninstallStoreApp(appId) {
+            const app = STORE_APPS.find(a => a.id === appId);
+            if (!app) return;
+
+            state.windows.filter(w => w.appId === appId).forEach(w => closeWindow(w.id));
+
+            state.installedAppIds = state.installedAppIds.filter(id => id !== appId);
+            saveInstalledApps();
+            refreshStoreAndSystemViews();
+            showToast(`已从应用程序中卸载“${app.name}”`);
+        }
+
+        function refreshStoreAndSystemViews() {
+            renderDock();
+            const lp = document.getElementById('launchpad-overlay');
+            if (lp && !lp.classList.contains('hidden')) {
+                renderLaunchpadApps(document.getElementById('launchpad-search')?.value || '');
+            }
+            state.windows.filter(w => w.appId === 'appstore').forEach(w => {
+                const body = document.getElementById(`${w.id}-body`);
+                if (body && body._refreshAppStore) body._refreshAppStore();
+            });
+            state.windows.filter(w => w.appId === 'finder').forEach(w => {
+                const body = document.getElementById(`${w.id}-body`);
+                if (body && body._refreshFinder) body._refreshFinder();
+            });
+            state.windows.filter(w => w.appId === 'settings').forEach(w => {
+                const body = document.getElementById(`${w.id}-body`);
+                if (body) renderSettings(body);
+            });
+        }
+
+        /* ==================== 聚焦搜索 (Spotlight) ==================== */
+        function toggleSpotlight() {
+            const overlay = document.getElementById('spotlight-overlay');
+            const isHidden = overlay.classList.contains('hidden');
+            closeAllMenus();
+            if (isHidden) {
+                overlay.classList.remove('hidden');
+                const input = document.getElementById('spotlight-input');
+                input.value = '';
+                handleSpotlightSearch('');
+                setTimeout(() => input.focus(), 50);
+            } else {
+                overlay.classList.add('hidden');
+            }
+        }
+
+        function handleSpotlightSearch(query) {
+            const resultsEl = document.getElementById('spotlight-results');
+            const q = query.trim().toLowerCase();
+            let html = '';
+
+            // 数学表达式计算支持
+            if (q && /^[0-9+\-*/().\s]+$/.test(q) && /[+\-*/]/.test(q)) {
+                try {
+                    const val = Function('"use strict";return (' + q + ')')();
+                    if (typeof val === 'number' && !isNaN(val)) {
+                        html += `
+                            <div onclick="openApp('calculator'); toggleSpotlight()" class="flex items-center justify-between px-3 py-2.5 rounded-xl bg-blue-500/15 hover:bg-blue-500 hover:text-white cursor-pointer transition">
+                                <div class="flex items-center gap-3">
+                                    <div class="w-8 h-8 rounded-lg bg-orange-500 text-white flex items-center justify-center"><i class="fa-solid fa-calculator"></i></div>
+                                    <div>
+                                        <div class="text-xs opacity-70">计算器结果</div>
+                                        <div class="font-bold text-base">= ${val}</div>
+                                    </div>
+                                </div>
+                                <span class="text-xs opacity-60">打开计算器</span>
+                            </div>
+                        `;
+                    }
+                } catch (e) {}
+            }
+
+            // 匹配已安装应用
+            const matchedApps = getAllAvailableApps().filter(app => !app.isOverlay && (app.name.toLowerCase().includes(q) || app.id.includes(q)));
+            matchedApps.forEach(app => {
+                const iconClass = app.iconPrefix ? `${app.iconPrefix} ${app.icon}` : `fa-solid ${app.iconFallback || app.icon}`;
+                html += `
+                    <div onclick="openApp('${app.id}'); toggleSpotlight()" class="flex items-center justify-between px-3 py-2 rounded-xl hover:bg-blue-500 hover:text-white cursor-pointer transition group">
+                        <div class="flex items-center gap-3">
+                            <div class="w-8 h-8 rounded-lg bg-gradient-to-br ${app.gradient} text-white flex items-center justify-center shadow">
+                                <i class="${iconClass} text-sm"></i>
+                            </div>
+                            <span class="font-medium text-sm">${app.name}</span>
+                        </div>
+                        <span class="text-xs opacity-60 group-hover:text-white">应用程序</span>
+                    </div>
+                `;
+            });
+
+            // 匹配尚未安装的商店应用
+            const uninstalledMatches = STORE_APPS.filter(app => !state.installedAppIds.includes(app.id) && (app.name.toLowerCase().includes(q) || app.subtitle.toLowerCase().includes(q)));
+            uninstalledMatches.forEach(app => {
+                html += `
+                    <div onclick="openApp('appstore', { initialTab: 'discover', highlightId: '${app.id}' }); toggleSpotlight()" class="flex items-center justify-between px-3 py-2 rounded-xl hover:bg-blue-500 hover:text-white cursor-pointer transition group">
+                        <div class="flex items-center gap-3">
+                            <div class="w-8 h-8 rounded-lg bg-gradient-to-br ${app.gradient} text-white flex items-center justify-center shadow opacity-85">
+                                <i class="fa-solid ${app.iconFallback || app.icon} text-sm"></i>
+                            </div>
+                            <div>
+                                <div class="font-medium text-sm">${app.name}</div>
+                                <div class="text-[10px] opacity-65 group-hover:text-white">${app.subtitle}</div>
+                            </div>
+                        </div>
+                        <span class="text-xs px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-500 group-hover:bg-white/20 group-hover:text-white font-semibold">App Store 获取</span>
+                    </div>
+                `;
+            });
+
+            // 匹配虚拟文件
+            Object.keys(virtualFiles).filter(f => f.toLowerCase().includes(q)).forEach(fileName => {
+                html += `
+                    <div onclick="openTextFile('${fileName}'); toggleSpotlight()" class="flex items-center justify-between px-3 py-2 rounded-xl hover:bg-blue-500 hover:text-white cursor-pointer transition group">
+                        <div class="flex items-center gap-3">
+                            <div class="w-8 h-8 rounded-lg bg-emerald-500 text-white flex items-center justify-center shadow">
+                                <i class="fa-solid fa-file-lines text-sm"></i>
+                            </div>
+                            <span class="font-medium text-sm">${fileName}</span>
+                        </div>
+                        <span class="text-xs opacity-60 group-hover:text-white">文稿</span>
+                    </div>
+                `;
+            });
+
+            resultsEl.innerHTML = html || `<div class="py-8 text-center text-xs opacity-50">未找到与“${escapeHtml(query)}”相关的内容</div>`;
+        }
+
+        // 全局快捷键监听 (Cmd/Ctrl + K)
+        document.addEventListener('keydown', (e) => {
+            if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+                e.preventDefault();
+                if (!state.isLocked) toggleSpotlight();
+            } else if (e.key === 'Escape') {
+                document.getElementById('spotlight-overlay').classList.add('hidden');
+                closeLaunchpad();
+                closeAllMenus();
+            }
+        });
+
+        /* ==================== 启动台 (Launchpad) ==================== */
+        function openLaunchpad() {
+            closeAllMenus();
+            const lp = document.getElementById('launchpad-overlay');
+            lp.classList.remove('hidden');
+            document.getElementById('launchpad-search').value = '';
+            renderLaunchpadApps('');
+        }
+
+        function closeLaunchpad() {
+            document.getElementById('launchpad-overlay').classList.add('hidden');
+        }
+
+        function renderLaunchpadApps(filter) {
+            const grid = document.getElementById('launchpad-grid');
+            const q = filter.trim().toLowerCase();
+            grid.innerHTML = '';
+            const allApps = getAllAvailableApps().filter(app => !app.isOverlay && app.id !== 'dmginstaller' && app.name.toLowerCase().includes(q));
+            allApps.forEach(app => {
+                const isThirdParty = !app.isCore;
+                const iconClass = app.iconPrefix ? `${app.iconPrefix} ${app.icon}` : `fa-solid ${app.iconFallback || app.icon}`;
+                const item = document.createElement('div');
+                item.className = 'relative flex flex-col items-center gap-2.5 cursor-pointer group';
+                item.onclick = () => {
+                    closeLaunchpad();
+                    openApp(app.id);
+                };
+                item.innerHTML = `
+                    ${isThirdParty ? `
+                        <button title="卸载 ${app.name}" onclick="event.stopPropagation(); uninstallStoreApp('${app.id}')"
+                            class="opacity-0 group-hover:opacity-100 absolute -top-2 -left-1 z-10 w-6 h-6 rounded-full bg-gray-800/90 hover:bg-red-500 text-white border border-white/40 flex items-center justify-center text-[10px] shadow-lg transition">
+                            <i class="fa-solid fa-xmark"></i>
+                        </button>
+                    ` : ''}
+                    <div class="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-br ${app.gradient} shadow-2xl flex items-center justify-center text-white text-2xl sm:text-3xl border border-white/25 group-hover:scale-110 transition-transform duration-200">
+                        <i class="${iconClass}"></i>
+                    </div>
+                    <span class="text-xs sm:text-sm font-medium tracking-wide drop-shadow text-center">${app.name}</span>
+                `;
+                grid.appendChild(item);
+            });
+        }
+
+        /* ==================== 底部程序坞 (Dock) ==================== */
+        function renderDock() {
+            const dock = document.getElementById('dock-bar');
+            dock.innerHTML = '';
+            const coreDockApps = CORE_APPS.filter(a => a.inDock && a.id !== 'trash');
+            const trashApp = CORE_APPS.find(a => a.id === 'trash');
+
+            const runningThirdPartyIds = [...new Set(
+                state.windows
+                    .map(w => w.appId)
+                    .filter(id => STORE_APPS.some(sa => sa.id === id))
+            )];
+            const runningThirdPartyApps = runningThirdPartyIds.map(id => findAppConfig(id)).filter(Boolean);
+
+            const dockList = [...coreDockApps, ...runningThirdPartyApps, trashApp];
+
+            dockList.forEach((app) => {
+                if (app.id === 'trash' || (runningThirdPartyApps.length > 0 && app.id === runningThirdPartyApps[0].id)) {
+                    const sep = document.createElement('div');
+                    sep.className = 'w-[1px] h-10 bg-white/30 mx-1 shrink-0';
+                    dock.appendChild(sep);
+                }
+
+                const isOpen = state.windows.some(w => w.appId === app.id);
+                const iconClass = app.iconPrefix ? `${app.iconPrefix} ${app.icon}` : `fa-solid ${app.iconFallback || app.icon}`;
+                const btn = document.createElement('div');
+                btn.className = 'dock-item relative flex flex-col items-center cursor-pointer group shrink-0';
+                btn.onclick = () => {
+                    if (app.id === 'launchpad') {
+                        const lp = document.getElementById('launchpad-overlay');
+                        lp.classList.contains('hidden') ? openLaunchpad() : closeLaunchpad();
+                    } else {
+                        openApp(app.id);
+                    }
+                };
+
+                btn.innerHTML = `
+                    <div class="opacity-0 group-hover:opacity-100 pointer-events-none absolute -top-9 px-2.5 py-1 rounded-md macos-glass text-[11px] font-medium whitespace-nowrap shadow-lg transition-opacity">
+                        ${app.name}
+                    </div>
+                    <div class="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-gradient-to-br ${app.gradient} flex items-center justify-center text-white text-xl shadow-lg border border-white/30">
+                        <i class="${iconClass}"></i>
+                    </div>
+                    <div class="w-1 h-1 rounded-full mt-1 ${isOpen ? 'bg-white shadow-[0_0_4px_#fff]' : 'bg-transparent'}"></div>
+                `;
+                dock.appendChild(btn);
+            });
+        }
+
+        /* ==================== 窗口管理系统 (Window Manager) ==================== */
+        function openApp(appId, options = {}) {
+            if (appId === 'launchpad') {
+                openLaunchpad();
+                return;
+            }
+
+            const appConfig = findAppConfig(appId);
+            if (!appConfig) return;
+
+            if (!appConfig.isCore && !state.installedAppIds.includes(appId)) {
+                openApp('appstore', { highlightId: appId });
+                return;
+            }
+
+            const existing = state.windows.find(w => w.appId === appId && !options.forceNew);
+            if (existing) {
+                existing.minimized = false;
+                const winEl = document.getElementById(existing.id);
+                if (winEl) winEl.classList.remove('minimized');
+                focusWindow(existing.id);
+                if (options.onReady) options.onReady(existing.id);
+                return existing.id;
+            }
+
+            const winId = 'win-' + Date.now() + '-' + Math.floor(Math.random() * 1000);
+            const isMobile = window.innerWidth < 640;
+            const width = isMobile ? Math.min(window.innerWidth - 20, appConfig.defaultWidth || 640) : Math.min(window.innerWidth - 40, appConfig.defaultWidth || 640);
+            const height = isMobile ? Math.min(window.innerHeight - 110, appConfig.defaultHeight || 440) : Math.min(window.innerHeight - 120, appConfig.defaultHeight || 440);
+
+            const offset = (state.windows.length % 6) * 24;
+            const x = isMobile ? 10 : Math.max(20, Math.floor((window.innerWidth - width) / 2) + offset - 40);
+            const y = isMobile ? 36 : Math.max(38, Math.floor((window.innerHeight - height) / 2) + offset - 30);
+
+            const winObj = {
+                id: winId,
+                appId: appId,
+                title: options.title || appConfig.name,
+                x, y, width, height,
+                minimized: false,
+                maximized: false
+            };
+
+            state.windows.push(winObj);
+            createWindowDOM(winObj, options);
+            focusWindow(winId);
+            renderDock();
+            return winId;
+        }
+
+        function openTextFile(fileName) {
+            openApp('textedit', {
+                forceNew: true,
+                title: fileName,
+                fileName: fileName
+            });
+        }
+
+        function createWindowDOM(winObj, options) {
+            const container = document.getElementById('windows-container');
+            const winEl = document.createElement('div');
+            winEl.id = winObj.id;
+            winEl.className = 'macos-window macos-glass pointer-events-auto absolute rounded-xl overflow-hidden flex flex-col text-gray-800 dark:text-gray-100';
+            winEl.style.left = winObj.x + 'px';
+            winEl.style.top = winObj.y + 'px';
+            winEl.style.width = winObj.width + 'px';
+            winEl.style.height = winObj.height + 'px';
+
+            winEl.addEventListener('mousedown', () => focusWindow(winObj.id));
+            winEl.addEventListener('touchstart', () => focusWindow(winObj.id), { passive: true });
+
+            winEl.innerHTML = `
+                <!-- 窗口标题栏 -->
+                <div class="window-header h-9 px-3.5 flex items-center justify-between border-b border-gray-400/20 bg-white/35 dark:bg-black/25 cursor-grab active:cursor-grabbing shrink-0">
+                    <!-- 红黄绿交通灯控制按钮 -->
+                    <div class="flex items-center gap-2 z-10">
+                        <button onclick="closeWindow('${winObj.id}')" title="关闭" class="w-3 h-3 rounded-full bg-[#ff5f57] hover:brightness-90 border border-black/15 flex items-center justify-center text-[8px] text-black/70 group">
+                            <i class="fa-solid fa-xmark opacity-0 group-hover:opacity-100"></i>
+                        </button>
+                        <button onclick="minimizeWindow('${winObj.id}')" title="最小化" class="w-3 h-3 rounded-full bg-[#febc2e] hover:brightness-90 border border-black/15 flex items-center justify-center text-[8px] text-black/70 group">
+                            <i class="fa-solid fa-minus opacity-0 group-hover:opacity-100"></i>
+                        </button>
+                        <button onclick="toggleMaximizeWindow('${winObj.id}')" title="全屏/还原" class="w-3 h-3 rounded-full bg-[#28c840] hover:brightness-90 border border-black/15 flex items-center justify-center text-[7px] text-black/70 group">
+                            <i class="fa-solid fa-up-right-and-down-left-from-center opacity-0 group-hover:opacity-100"></i>
+                        </button>
+                    </div>
+                    <!-- 窗口居中标题 -->
+                    <div id="${winObj.id}-title" class="text-xs font-semibold opacity-85 truncate px-2 pointer-events-none">
+                        ${escapeHtml(winObj.title)}
+                    </div>
+                    <div class="w-11"></div>
+                </div>
+                <!-- 应用主体内容区 -->
+                <div id="${winObj.id}-body" class="flex-1 overflow-hidden flex flex-col relative"></div>
+                <!-- 右下角缩放手柄 -->
+                <div class="window-resizer absolute right-0 bottom-0 w-4 h-4 cursor-nwse-resize z-20"></div>
+            `;
+
+            container.appendChild(winEl);
+            bindWindowDragAndResize(winEl, winObj);
+            renderAppContent(winObj, options);
+        }
+
+        function bindWindowDragAndResize(winEl, winObj) {
+            const header = winEl.querySelector('.window-header');
+            const resizer = winEl.querySelector('.window-resizer');
+
+            let isDragging = false;
+            let startX, startY, origX, origY;
+
+            function onDragStart(clientX, clientY) {
+                if (winObj.maximized) return;
+                isDragging = true;
+                startX = clientX;
+                startY = clientY;
+                origX = winObj.x;
+                origY = winObj.y;
+            }
+
+            function onDragMove(clientX, clientY) {
+                if (!isDragging) return;
+                const dx = clientX - startX;
+                const dy = clientY - startY;
+                winObj.x = Math.max(-winObj.width + 80, Math.min(window.innerWidth - 80, origX + dx));
+                winObj.y = Math.max(28, Math.min(window.innerHeight - 60, origY + dy));
+                winEl.style.left = winObj.x + 'px';
+                winEl.style.top = winObj.y + 'px';
+            }
+
+            header.addEventListener('mousedown', (e) => {
+                if (e.target.closest('button')) return;
+                onDragStart(e.clientX, e.clientY);
+            });
+            window.addEventListener('mousemove', (e) => onDragMove(e.clientX, e.clientY));
+            window.addEventListener('mouseup', () => { isDragging = false; });
+
+            header.addEventListener('touchstart', (e) => {
+                if (e.target.closest('button')) return;
+                const t = e.touches[0];
+                onDragStart(t.clientX, t.clientY);
+            }, { passive: true });
+            window.addEventListener('touchmove', (e) => {
+                if (!isDragging) return;
+                const t = e.touches[0];
+                onDragMove(t.clientX, t.clientY);
+            }, { passive: true });
+            window.addEventListener('touchend', () => { isDragging = false; });
+
+            header.addEventListener('dblclick', (e) => {
+                if (!e.target.closest('button')) toggleMaximizeWindow(winObj.id);
+            });
+
+            // 缩放逻辑
+            let isResizing = false;
+            let resStartX, resStartY, origW, origH;
+            resizer.addEventListener('mousedown', (e) => {
+                e.stopPropagation();
+                if (winObj.maximized) return;
+                isResizing = true;
+                resStartX = e.clientX;
+                resStartY = e.clientY;
+                origW = winObj.width;
+                origH = winObj.height;
+            });
+            window.addEventListener('mousemove', (e) => {
+                if (!isResizing) return;
+                winObj.width = Math.max(260, origW + (e.clientX - resStartX));
+                winObj.height = Math.max(220, origH + (e.clientY - resStartY));
+                winEl.style.width = winObj.width + 'px';
+                winEl.style.height = winObj.height + 'px';
+            });
+            window.addEventListener('mouseup', () => { isResizing = false; });
+        }
+
+        function focusWindow(winId) {
+            state.activeWindowId = winId;
+            document.querySelectorAll('.macos-window').forEach(el => el.classList.remove('active-window'));
+            const target = document.getElementById(winId);
+            if (target) {
+                target.style.zIndex = ++state.zIndexCounter;
+                target.classList.add('active-window');
+            }
+            const winObj = state.windows.find(w => w.id === winId);
+            if (winObj) {
+                const app = findAppConfig(winObj.appId);
+                document.getElementById('active-app-name').textContent = app ? app.name : winObj.title;
+            }
+        }
+
+        function closeWindow(winId) {
+            state.windows = state.windows.filter(w => w.id !== winId);
+            const el = document.getElementById(winId);
+            if (el) el.remove();
+            renderDock();
+            if (state.windows.length > 0) {
+                focusWindow(state.windows[state.windows.length - 1].id);
+            } else {
+                document.getElementById('active-app-name').textContent = '访达';
+            }
+        }
+
+        function minimizeWindow(winId) {
+            const winObj = state.windows.find(w => w.id === winId);
+            if (!winObj) return;
+            winObj.minimized = true;
+            const el = document.getElementById(winId);
+            if (el) el.classList.add('minimized');
+            showToast(`已最小化“${winObj.title}”，点击底部程序坞图标恢复`);
+        }
+
+        function toggleMaximizeWindow(winId) {
+            const winObj = state.windows.find(w => w.id === winId);
+            const el = document.getElementById(winId);
+            if (!winObj || !el) return;
+
+            winObj.maximized = !winObj.maximized;
+            if (winObj.maximized) {
+                el.style.left = '0px';
+                el.style.top = '28px';
+                el.style.width = '100vw';
+                el.style.height = 'calc(100vh - 92px)';
+                el.style.borderRadius = '0px';
+            } else {
+                el.style.left = winObj.x + 'px';
+                el.style.top = winObj.y + 'px';
+                el.style.width = winObj.width + 'px';
+                el.style.height = winObj.height + 'px';
+                el.style.borderRadius = '0.75rem';
+            }
+        }
+
+        /* ==================== 各内置应用与商店应用分发渲染 ==================== */
+        function renderAppContent(winObj, options = {}) {
+            const body = document.getElementById(`${winObj.id}-body`);
+            if (!body) return;
+
+            switch (winObj.appId) {
+                case 'finder':
+                    renderFinder(body, options.path || 'recents');
+                    break;
+                case 'appstore':
+                    renderAppStore(body, options);
+                    break;
+                case 'safari':
+                    renderSafari(body, options);
+                    break;
+                case 'terminal':
+                    renderTerminal(body);
+                    break;
+                case 'notes':
+                    renderNotes(body);
+                    break;
+                case 'calculator':
+                    renderCalculator(body);
+                    break;
+                case 'settings':
+                    renderSettings(body);
+                    break;
+                case 'trash':
+                    renderTrash(body);
+                    break;
+                case 'textedit':
+                    renderTextEdit(body, options.fileName || '欢迎使用.txt');
+                    break;
+                case 'about':
+                    renderAbout(body);
+                    break;
+                case 'dmginstaller':
+                    renderDmgInstaller(body, options.appId, winObj.id);
+                    break;
+                // 第三方可下载应用
+                case 'vscode':
+                    renderVSCode(body);
+                    break;
+                case 'music':
+                    renderMusicPlayer(body);
+                    break;
+                case 'pixelpaint':
+                    renderPixelPaint(body);
+                    break;
+                case 'game2048':
+                    renderGame2048(body);
+                    break;
+                case 'weather':
+                    renderWeatherApp(body);
+                    break;
+                case 'pomodoro':
+                    renderPomodoroApp(body);
+                    break;
+                case 'jsonfmt':
+                    renderJsonFormatter(body);
+                    break;
+                case 'photobooth':
+                    renderPhotoBooth(body);
+                    break;
+                case 'minesweeper':
+                    renderMinesweeper(body);
+                    break;
+            }
+        }
+
+        /* --- 1. 访达 (Finder) --- */
+        function renderFinder(container, initialFolder) {
+            let currentKey = initialFolder || 'recents';
+            let viewMode = 'grid';
+
+            function getFolders() {
+                const installedAppsList = getAllAvailableApps()
+                    .filter(a => !a.isOverlay && a.id !== 'trash' && a.id !== 'dmginstaller')
+                    .map(a => ({
+                        name: a.name + '.app',
+                        icon: a.iconFallback || a.icon,
+                        iconPrefix: a.iconPrefix,
+                        color: 'text-indigo-500',
+                        info: a.isCore ? '系统应用程序' : 'App Store 应用程序',
+                        action: () => openApp(a.id)
+                    }));
+
+                const downloadItems = [
+                    { name: 'macOS_Sequoia_Installer.dmg', icon: 'fa-compact-disc', color: 'text-amber-500', info: '磁盘映像 · 14.2 GB', action: () => showToast('系统已是最新版本 macOS 15.2') },
+                    ...state.downloadedDmgs.map(dmg => ({
+                        name: dmg.fileName,
+                        icon: 'fa-compact-disc',
+                        color: 'text-sky-500',
+                        info: `DMG 安装包 · ${dmg.size}`,
+                        action: () => openDmgInstaller(dmg.appId)
+                    }))
+                ];
+
+                return {
+                    airdrop: {
+                        title: '隔空投送',
+                        items: [
+                            { name: '附近没有发现其他设备', icon: 'fa-tower-broadcast', color: 'text-blue-500', info: '请确保对方已开启隔空投送' }
+                        ]
+                    },
+                    recents: {
+                        title: '最近项目',
+                        items: [
+                            { name: '欢迎使用.txt', icon: 'fa-file-lines', color: 'text-blue-500', info: '文本文档 · 420 字节', action: () => openTextFile('欢迎使用.txt') },
+                            { name: '系统说明.md', icon: 'fa-file-code', color: 'text-purple-500', info: 'Markdown · 180 字节', action: () => openTextFile('系统说明.md') },
+                            { name: '工作计划.txt', icon: 'fa-file-lines', color: 'text-emerald-500', info: '文本文档 · 120 字节', action: () => openTextFile('工作计划.txt') }
+                        ]
+                    },
+                    apps: {
+                        title: `应用程序 (${installedAppsList.length})`,
+                        items: installedAppsList
+                    },
+                    desktop: {
+                        title: '桌面',
+                        items: state.desktopIcons.map(d => ({
+                            name: d.name,
+                            icon: d.icon,
+                            color: 'text-sky-500',
+                            info: '桌面项目',
+                            action: d.action
+                        }))
+                    },
+                    documents: {
+                        title: '文稿',
+                        items: [
+                            { name: '欢迎使用.txt', icon: 'fa-file-lines', color: 'text-blue-500', info: '文本文档', action: () => openTextFile('欢迎使用.txt') },
+                            { name: '工作计划.txt', icon: 'fa-file-lines', color: 'text-blue-500', info: '文本文档', action: () => openTextFile('工作计划.txt') },
+                            { name: '架构设计图.png', icon: 'fa-image', color: 'text-pink-500', info: 'PNG 图像 · 2.4 MB', action: () => showToast('正在预览：架构设计图.png') }
+                        ]
+                    },
+                    downloads: {
+                        title: '下载',
+                        items: downloadItems
+                    },
+                    computer: {
+                        title: 'Macintosh HD',
+                        items: [
+                            { name: '应用程序', icon: 'fa-folder', color: 'text-sky-500', info: '文件夹', nav: 'apps' },
+                            { name: '系统', icon: 'fa-folder', color: 'text-sky-500', info: '文件夹', nav: 'recents' },
+                            { name: '用户', icon: 'fa-folder', color: 'text-sky-500', info: '文件夹', nav: 'documents' }
+                        ]
+                    }
+                };
+            }
+
+            function updateFinderView() {
+                const folders = getFolders();
+                if (!folders[currentKey]) currentKey = 'recents';
+                const folder = folders[currentKey];
+                const sidebarItems = [
+                    { key: 'airdrop', label: '隔空投送', icon: 'fa-tower-broadcast' },
+                    { key: 'recents', label: '最近项目', icon: 'fa-clock' },
+                    { key: 'apps', label: '应用程序', icon: 'fa-app-store-ios', prefix: 'fa-brands' },
+                    { key: 'desktop', label: '桌面', icon: 'fa-desktop' },
+                    { key: 'documents', label: '文稿', icon: 'fa-file' },
+                    { key: 'downloads', label: '下载', icon: 'fa-circle-down' }
+                ];
+
+                container.innerHTML = `
+                    <div class="flex flex-1 h-full overflow-hidden">
+                        <div class="w-40 sm:w-44 bg-black/5 dark:bg-white/5 border-r border-gray-400/20 p-2.5 flex flex-col gap-1 shrink-0">
+                            <div class="text-[11px] font-semibold opacity-50 px-2 py-1">个人收藏</div>
+                            ${sidebarItems.map(item => `
+                                <div data-nav="${item.key}" class="finder-nav-item flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition ${currentKey === item.key ? 'bg-blue-500 text-white' : 'hover:bg-black/5 dark:hover:bg-white/10'}">
+                                    <i class="${item.prefix || 'fa-solid'} ${item.icon} w-4 text-center ${currentKey === item.key ? 'text-white' : 'text-blue-500'}"></i>
+                                    <span>${item.label}</span>
+                                </div>
+                            `).join('')}
+                            <div class="text-[11px] font-semibold opacity-50 px-2 pt-3 pb-1">位置</div>
+                            <div data-nav="computer" class="finder-nav-item flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition ${currentKey === 'computer' ? 'bg-blue-500 text-white' : 'hover:bg-black/5 dark:hover:bg-white/10'}">
+                                <i class="fa-solid fa-hard-drive w-4 text-center ${currentKey === 'computer' ? 'text-white' : 'text-gray-500'}"></i>
+                                <span>Macintosh HD</span>
+                            </div>
+                        </div>
+
+                        <div class="flex-1 flex flex-col overflow-hidden bg-white/40 dark:bg-black/20">
+                            <div class="h-10 px-4 border-b border-gray-400/20 flex items-center justify-between shrink-0">
+                                <div class="font-semibold text-sm">${folder.title}</div>
+                                <div class="flex items-center gap-1 bg-black/5 dark:bg-white/10 p-0.5 rounded-lg">
+                                    <button id="finder-grid-btn" class="px-2 py-1 rounded text-xs ${viewMode === 'grid' ? 'bg-white dark:bg-gray-700 shadow-sm' : 'opacity-60'}"><i class="fa-solid fa-border-all"></i></button>
+                                    <button id="finder-list-btn" class="px-2 py-1 rounded text-xs ${viewMode === 'list' ? 'bg-white dark:bg-gray-700 shadow-sm' : 'opacity-60'}"><i class="fa-solid fa-list"></i></button>
+                                </div>
+                            </div>
+
+                            <div class="flex-1 overflow-y-auto p-4">
+                                ${viewMode === 'grid' ? `
+                                    <div class="grid grid-cols-3 sm:grid-cols-4 gap-4">
+                                        ${folder.items.map((item, idx) => `
+                                            <div data-item-idx="${idx}" class="finder-file-item flex flex-col items-center p-2.5 rounded-xl hover:bg-blue-500/15 cursor-pointer text-center transition group">
+                                                <div class="w-12 h-12 rounded-xl bg-white/70 dark:bg-white/10 shadow-sm flex items-center justify-center text-2xl ${item.color} mb-2 group-hover:scale-105 transition">
+                                                    <i class="${item.iconPrefix || 'fa-solid'} ${item.icon}"></i>
+                                                </div>
+                                                <div class="text-xs font-medium break-all line-clamp-2">${item.name}</div>
+                                            </div>
+                                        `).join('')}
+                                    </div>
+                                ` : `
+                                    <div class="divide-y divide-gray-400/15">
+                                        ${folder.items.map((item, idx) => `
+                                            <div data-item-idx="${idx}" class="finder-file-item flex items-center justify-between py-2 px-3 rounded-lg hover:bg-blue-500 hover:text-white cursor-pointer text-xs group">
+                                                <div class="flex items-center gap-3">
+                                                    <i class="${item.iconPrefix || 'fa-solid'} ${item.icon} ${item.color} group-hover:text-white text-sm w-4 text-center"></i>
+                                                    <span class="font-medium">${item.name}</span>
+                                                </div>
+                                                <span class="opacity-60 group-hover:text-white">${item.info}</span>
+                                            </div>
+                                        `).join('')}
+                                    </div>
+                                `}
+                            </div>
+                        </div>
+                    </div>
+                `;
+
+                container.querySelectorAll('.finder-nav-item').forEach(el => {
+                    el.onclick = () => {
+                        currentKey = el.getAttribute('data-nav');
+                        updateFinderView();
+                    };
+                });
+
+                container.querySelectorAll('.finder-file-item').forEach(el => {
+                    const idx = parseInt(el.getAttribute('data-item-idx'));
+                    const item = folder.items[idx];
+                    el.onclick = () => {
+                        if (item.nav) {
+                            currentKey = item.nav;
+                            updateFinderView();
+                        } else if (item.action) {
+                            item.action();
+                        }
+                    };
+                });
+
+                container.querySelector('#finder-grid-btn').onclick = () => { viewMode = 'grid'; updateFinderView(); };
+                container.querySelector('#finder-list-btn').onclick = () => { viewMode = 'list'; updateFinderView(); };
+            }
+
+            container._refreshFinder = updateFinderView;
+            updateFinderView();
+        }
+
+        /* --- 1.5 App Store 应用商店 --- */
+        function renderAppStore(container, options = {}) {
+            let activeTab = options.initialTab || 'discover';
+            let searchQuery = '';
+            let confirmGetIds = {};
+
+            const navTabs = [
+                { id: 'discover', label: '探索', icon: 'fa-star' },
+                { id: 'productivity', label: '效率工具', icon: 'fa-paper-plane' },
+                { id: 'developer', label: '开发工具', icon: 'fa-terminal' },
+                { id: 'creativity', label: '创意设计', icon: 'fa-palette' },
+                { id: 'games', label: '游戏娱乐', icon: 'fa-gamepad' },
+                { id: 'installed', label: '已安装项目', icon: 'fa-circle-check' }
+            ];
+
+            function renderActionButton(app) {
+                const isInstalled = state.installedAppIds.includes(app.id);
+                const progress = state.downloadingApps[app.id];
+
+                if (progress !== undefined) {
+                    const offset = 69.115 - (progress / 100) * 69.115;
+                    return `
+                        <div data-store-progress="${app.id}" class="flex items-center gap-2 px-2.5 py-1 rounded-full bg-blue-500/10 border border-blue-500/30">
+                            <svg class="w-6 h-6 -rotate-90" viewBox="0 0 28 28">
+                                <circle cx="14" cy="14" r="11" fill="none" stroke="rgba(128,128,128,0.25)" stroke-width="2.5"></circle>
+                                <circle class="progress-ring-circle" cx="14" cy="14" r="11" fill="none" stroke="#007aff" stroke-width="2.5"
+                                    stroke-dasharray="69.115" stroke-dashoffset="${offset}" stroke-linecap="round"></circle>
+                            </svg>
+                            <span class="progress-text text-[11px] font-bold text-blue-500 w-8 text-right">${progress}%</span>
+                        </div>
+                    `;
+                }
+
+                if (isInstalled) {
+                    return `
+                        <div class="flex items-center gap-1.5">
+                            <button onclick="openApp('${app.id}')" class="px-3.5 py-1 rounded-full bg-blue-500 hover:bg-blue-600 text-white text-xs font-bold shadow-sm transition">
+                                打开
+                            </button>
+                            ${activeTab === 'installed' ? `
+                                <button onclick="uninstallStoreApp('${app.id}')" title="卸载应用" class="px-2.5 py-1 rounded-full bg-red-500/15 hover:bg-red-500 text-red-500 hover:text-white text-xs font-semibold transition">
+                                    卸载
+                                </button>
+                            ` : ''}
+                        </div>
+                    `;
+                }
+
+                if (confirmGetIds[app.id]) {
+                    return `
+                        <button data-install-now="${app.id}" class="px-3.5 py-1 rounded-full bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold shadow-sm transition animate-pulse">
+                            安装
+                        </button>
+                    `;
+                }
+
+                return `
+                    <button data-get-app="${app.id}" class="px-4 py-1 rounded-full bg-blue-500/15 hover:bg-blue-500 text-blue-600 dark:text-blue-400 hover:text-white text-xs font-bold transition">
+                        获取
+                    </button>
+                `;
+            }
+
+            function renderStoreUI() {
+                let displayApps = STORE_APPS;
+                if (searchQuery.trim()) {
+                    const q = searchQuery.trim().toLowerCase();
+                    displayApps = STORE_APPS.filter(a =>
+                        a.name.toLowerCase().includes(q) ||
+                        a.subtitle.toLowerCase().includes(q) ||
+                        a.categoryLabel.includes(q)
+                    );
+                } else if (activeTab === 'installed') {
+                    displayApps = STORE_APPS.filter(a => state.installedAppIds.includes(a.id));
+                } else if (activeTab !== 'discover') {
+                    displayApps = STORE_APPS.filter(a => a.category === activeTab);
+                }
+
+                const currentTabObj = navTabs.find(t => t.id === activeTab) || navTabs[0];
+
+                container.innerHTML = `
+                    <div class="flex flex-1 h-full overflow-hidden">
+                        <div class="w-44 sm:w-48 bg-black/5 dark:bg-white/5 border-r border-gray-400/20 p-3 flex flex-col justify-between shrink-0">
+                            <div>
+                                <div class="relative mb-3">
+                                    <i class="fa-solid fa-magnifying-glass absolute left-2.5 top-2 text-xs opacity-50"></i>
+                                    <input id="appstore-search" type="text" value="${escapeHtml(searchQuery)}" placeholder="搜索 App"
+                                        class="w-full bg-white/65 dark:bg-black/30 border border-gray-400/25 rounded-lg pl-7 pr-2.5 py-1 text-xs outline-none focus:border-blue-500 transition" />
+                                </div>
+                                <div class="space-y-1">
+                                    ${navTabs.map(tab => `
+                                        <div data-store-tab="${tab.id}" class="store-tab-btn flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition ${activeTab === tab.id && !searchQuery ? 'bg-blue-500 text-white shadow-sm' : 'hover:bg-black/5 dark:hover:bg-white/10'}">
+                                            <div class="flex items-center gap-2.5">
+                                                <i class="fa-solid ${tab.icon} w-4 text-center ${activeTab === tab.id && !searchQuery ? 'text-white' : 'text-blue-500'}"></i>
+                                                <span>${tab.label}</span>
+                                            </div>
+                                            ${tab.id === 'installed' ? `<span class="text-[10px] px-1.5 rounded-full ${activeTab === 'installed' ? 'bg-white/25 text-white' : 'bg-blue-500/15 text-blue-500'}">${state.installedAppIds.length}</span>` : ''}
+                                        </div>
+                                    `).join('')}
+                                </div>
+                            </div>
+
+                            <div class="pt-3 border-t border-gray-400/20 flex items-center gap-2.5 px-1">
+                                <div class="w-8 h-8 rounded-full bg-gradient-to-tr from-blue-500 to-purple-500 text-white flex items-center justify-center text-xs font-bold shrink-0">
+                                    访
+                                </div>
+                                <div class="min-w-0">
+                                    <div class="text-xs font-semibold truncate">访客用户</div>
+                                    <div class="text-[10px] opacity-60">已安装 ${state.installedAppIds.length} 款应用</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="flex-1 overflow-y-auto p-5 bg-white/40 dark:bg-black/20">
+                            ${activeTab === 'discover' && !searchQuery ? `
+                                <div class="rounded-2xl bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-700 p-5 text-white shadow-xl mb-6 relative overflow-hidden">
+                                    <div class="relative z-10 max-w-md">
+                                        <div class="text-[10px] font-bold uppercase tracking-widest text-blue-200 mb-1">编辑精选 · 生产力套件</div>
+                                        <h2 class="text-xl sm:text-2xl font-bold mb-1.5">为你的 Mac 注入无限创造力</h2>
+                                        <p class="text-xs text-white/85 leading-relaxed mb-4">从代码开发、数字绘画到沉浸式空间音频与休闲益智，一键点击“获取”即可秒速安装至启动台。</p>
+                                        <div class="flex flex-wrap gap-2">
+                                            <button onclick="openApp('safari', { initialUrl: 'macstore.cn' })" class="px-3.5 py-1.5 rounded-full bg-white text-blue-700 hover:bg-blue-50 text-xs font-bold shadow transition">
+                                                前往 Safari 下载 .dmg 安装包
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <i class="fa-brands fa-app-store-ios absolute -right-4 -bottom-6 text-9xl text-white/10 pointer-events-none"></i>
+                                </div>
+                            ` : `
+                                <div class="flex items-center justify-between mb-4">
+                                    <h2 class="text-lg font-bold">${searchQuery ? `搜索“${escapeHtml(searchQuery)}”的结果` : currentTabObj.label}</h2>
+                                    <span class="text-xs opacity-60">共 ${displayApps.length} 款应用</span>
+                                </div>
+                            `}
+
+                            ${displayApps.length === 0 ? `
+                                <div class="py-16 text-center opacity-50 text-xs space-y-2">
+                                    <i class="fa-solid fa-box-open text-3xl"></i>
+                                    <div>${activeTab === 'installed' ? '暂无已安装的第三方应用，快去“探索”页下载吧！' : '未找到匹配的应用'}</div>
+                                </div>
+                            ` : `
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                                    ${displayApps.map(app => `
+                                        <div class="macos-glass rounded-2xl p-3.5 flex items-center justify-between gap-3 hover:brightness-105 transition ${options.highlightId === app.id ? 'ring-2 ring-blue-500' : ''}">
+                                            <div class="flex items-center gap-3.5 min-w-0">
+                                                <div class="w-14 h-14 rounded-2xl bg-gradient-to-br ${app.gradient} text-white flex items-center justify-center text-2xl shadow-md shrink-0 border border-white/25">
+                                                    <i class="fa-solid ${app.iconFallback || app.icon}"></i>
+                                                </div>
+                                                <div class="min-w-0">
+                                                    <div class="flex items-center gap-1.5">
+                                                        <span class="font-bold text-sm truncate">${app.name}</span>
+                                                        <span class="text-[10px] px-1.5 py-0.2 rounded bg-black/5 dark:bg-white/10 opacity-70 shrink-0">${app.categoryLabel}</span>
+                                                    </div>
+                                                    <div class="text-xs opacity-70 truncate mt-0.5">${app.subtitle}</div>
+                                                    <div class="flex items-center gap-2 text-[10px] opacity-55 mt-1">
+                                                        <span>★ ${app.rating}</span>
+                                                        <span>·</span>
+                                                        <span>${app.size}</span>
+                                                        <span>·</span>
+                                                        <span>v${app.version}</span>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <div class="shrink-0">
+                                                ${renderActionButton(app)}
+                                            </div>
+                                        </div>
+                                    `).join('')}
+                                </div>
+                            `}
+                        </div>
+                    </div>
+                `;
+
+                container.querySelectorAll('.store-tab-btn').forEach(btn => {
+                    btn.onclick = () => {
+                        activeTab = btn.getAttribute('data-store-tab');
+                        searchQuery = '';
+                        options.highlightId = null;
+                        renderStoreUI();
+                    };
+                });
+
+                const searchInput = container.querySelector('#appstore-search');
+                searchInput.oninput = (e) => {
+                    searchQuery = e.target.value;
+                    renderStoreUI();
+                    const newInput = container.querySelector('#appstore-search');
+                    if (newInput) {
+                        newInput.focus();
+                        newInput.setSelectionRange(searchQuery.length, searchQuery.length);
+                    }
+                };
+
+                container.querySelectorAll('[data-get-app]').forEach(btn => {
+                    btn.onclick = () => {
+                        const id = btn.getAttribute('data-get-app');
+                        confirmGetIds[id] = true;
+                        renderStoreUI();
+                    };
+                });
+
+                container.querySelectorAll('[data-install-now]').forEach(btn => {
+                    btn.onclick = () => {
+                        const id = btn.getAttribute('data-install-now');
+                        delete confirmGetIds[id];
+                        installStoreApp(id);
+                    };
+                });
+            }
+
+            container._refreshAppStore = renderStoreUI;
+            renderStoreUI();
+        }
+
+        /* --- 2. Safari 浏览器（含 macOS 软件下载站与 .dmg 镜像下载） --- */
+        function renderSafari(container, options = {}) {
+            let currentUrl = options.initialUrl || 'macstore.cn';
+
+            function downloadDmgPackage(appId) {
+                const app = STORE_APPS.find(a => a.id === appId);
+                if (!app) return;
+                const fileName = `${app.name.replace(/\s+/g, '')}_${app.version}_macOS.dmg`;
+                showToast(`正在下载 ${fileName} (${app.size})...`);
+
+                setTimeout(() => {
+                    if (!state.downloadedDmgs.some(d => d.appId === appId)) {
+                        state.downloadedDmgs.unshift({
+                            id: 'dmg-' + Date.now(),
+                            appId: appId,
+                            fileName: fileName,
+                            size: app.size,
+                            downloadedAt: '刚刚'
+                        });
+                    }
+                    showSystemNotification(
+                        'Safari 下载完成',
+                        fileName,
+                        '点击此处挂载磁盘映像并安装到“应用程序”文件夹',
+                        'fa-compact-disc',
+                        'from-sky-400 to-blue-600',
+                        () => openDmgInstaller(appId)
+                    );
+                }, 900);
+            }
+
+            function getPageContent(url) {
+                if (url === 'macstore.cn') {
+                    return `
+                        <div class="p-5 sm:p-6 max-w-3xl mx-auto">
+                            <div class="rounded-2xl bg-gradient-to-r from-sky-500 to-blue-700 text-white p-5 mb-6 shadow-lg flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                                <div>
+                                    <div class="text-xs font-semibold opacity-80 mb-1">macOS 独立软件镜像站</div>
+                                    <h1 class="text-xl sm:text-2xl font-bold">下载通用版 .dmg 安装包</h1>
+                                    <p class="text-xs opacity-90 mt-1">支持 Apple Silicon (M1-M4) 原生架构，下载后点击通知或前往“访达 -> 下载”挂载安装。</p>
+                                </div>
+                                <i class="fa-solid fa-compact-disc text-4xl opacity-80"></i>
+                            </div>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                                ${STORE_APPS.map(app => `
+                                    <div class="macos-glass rounded-xl p-3.5 flex items-center justify-between gap-3">
+                                        <div class="flex items-center gap-3 min-w-0">
+                                            <div class="w-11 h-11 rounded-xl bg-gradient-to-br ${app.gradient} text-white flex items-center justify-center text-lg shrink-0">
+                                                <i class="fa-solid ${app.iconFallback || app.icon}"></i>
+                                            </div>
+                                            <div class="min-w-0">
+                                                <div class="font-bold text-xs truncate">${app.name}</div>
+                                                <div class="text-[11px] opacity-65 truncate">${app.subtitle}</div>
+                                                <div class="text-[10px] opacity-50 mt-0.5">${app.size} · Universal .dmg</div>
+                                            </div>
+                                        </div>
+                                        <button data-dmg-download="${app.id}" class="px-3 py-1.5 rounded-lg bg-blue-500 hover:bg-blue-600 text-white text-xs font-semibold shrink-0 flex items-center gap-1.5 transition">
+                                            <i class="fa-solid fa-download text-[10px]"></i> DMG
+                                        </button>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        </div>
+                    `;
+                }
+                if (url === 'baidu.com') {
+                    return `
+                        <div class="flex flex-col items-center justify-center h-full py-16 px-4 bg-white dark:bg-zinc-900">
+                            <div class="text-4xl font-extrabold tracking-wider mb-6 flex items-center gap-1">
+                                <span class="text-blue-600">Bai</span><span class="text-red-500">du</span><span class="text-blue-600 text-2xl ml-1">搜索</span>
+                            </div>
+                            <div class="w-full max-w-md flex">
+                                <input id="sim-search-input" type="text" placeholder="输入关键词搜索..." class="flex-1 border-2 border-blue-600 rounded-l-xl px-4 py-2 text-sm outline-none bg-transparent" />
+                                <button onclick="showToast('正在搜索：' + (document.getElementById('sim-search-input').value || 'macOS 技巧'))" class="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 rounded-r-xl text-sm font-medium">百度一下</button>
+                            </div>
+                        </div>
+                    `;
+                }
+                return `
+                    <div class="bg-black text-white text-center py-12 px-4">
+                        <div class="text-xs text-orange-400 font-semibold mb-1">新款发布</div>
+                        <h1 class="text-3xl sm:text-4xl font-bold tracking-tight mb-2">MacBook Pro</h1>
+                        <p class="text-base sm:text-lg text-gray-300 mb-5">M4 芯片家族强势驱动，超凡实力，一骑绝尘。</p>
+                        <div class="flex justify-center gap-3">
+                            <button onclick="openApp('appstore')" class="px-4 py-1.5 rounded-full bg-blue-600 hover:bg-blue-500 text-xs font-medium transition">浏览 App Store</button>
+                            <button onclick="showToast('RMB 12,999 起')" class="px-4 py-1.5 rounded-full border border-blue-500 text-blue-400 hover:bg-blue-500 hover:text-white text-xs font-medium transition">购买</button>
+                        </div>
+                        <div class="mt-8 mx-auto max-w-md h-40 rounded-2xl bg-gradient-to-tr from-zinc-800 via-slate-700 to-indigo-900 border border-white/15 flex items-center justify-center shadow-2xl">
+                            <i class="fa-brands fa-apple text-6xl text-white/80"></i>
+                        </div>
+                    </div>
+                `;
+            }
+
+            function renderPage() {
+                container.innerHTML = `
+                    <div class="bg-black/5 dark:bg-white/5 border-b border-gray-400/20 px-3 py-2 flex flex-col gap-2 shrink-0">
+                        <div class="flex items-center gap-2">
+                            <div class="flex items-center gap-1 opacity-70">
+                                <button onclick="showToast('已返回上一页')" class="p-1.5 rounded hover:bg-black/10 dark:hover:bg-white/10 text-xs"><i class="fa-solid fa-chevron-left"></i></button>
+                                <button onclick="showToast('已是最新页面')" class="p-1.5 rounded hover:bg-black/10 dark:hover:bg-white/10 text-xs"><i class="fa-solid fa-chevron-right"></i></button>
+                            </div>
+                            <div class="flex-1 flex items-center bg-white/70 dark:bg-black/40 border border-gray-400/25 rounded-lg px-3 py-1 text-xs">
+                                <i class="fa-solid fa-lock text-[10px] opacity-50 mr-2"></i>
+                                <input id="safari-url-input" type="text" value="${currentUrl}" class="w-full bg-transparent outline-none text-center font-medium" />
+                                <button id="safari-refresh-btn" class="opacity-60 hover:opacity-100 ml-2"><i class="fa-solid fa-rotate-right text-[11px]"></i></button>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-2 text-[11px] overflow-x-auto">
+                            <span class="opacity-50 shrink-0">个人收藏：</span>
+                            <button data-url="macstore.cn" class="safari-bm px-2 py-0.5 rounded shrink-0 hover:bg-black/10 dark:hover:bg-white/10 ${currentUrl==='macstore.cn'?'bg-blue-500 text-white':''}">📦 macOS 软件下载站 (.dmg)</button>
+                            <button data-url="apple.com.cn" class="safari-bm px-2 py-0.5 rounded shrink-0 hover:bg-black/10 dark:hover:bg-white/10 ${currentUrl==='apple.com.cn'?'bg-blue-500 text-white':''}">Apple 官网</button>
+                            <button data-url="baidu.com" class="safari-bm px-2 py-0.5 rounded shrink-0 hover:bg-black/10 dark:hover:bg-white/10 ${currentUrl==='baidu.com'?'bg-blue-500 text-white':''}">百度搜索</button>
+                        </div>
+                    </div>
+                    <div class="flex-1 overflow-y-auto">
+                        ${getPageContent(currentUrl)}
+                    </div>
+                `;
+
+                container.querySelectorAll('.safari-bm').forEach(btn => {
+                    btn.onclick = () => {
+                        currentUrl = btn.getAttribute('data-url');
+                        renderPage();
+                    };
+                });
+
+                container.querySelectorAll('[data-dmg-download]').forEach(btn => {
+                    btn.onclick = () => downloadDmgPackage(btn.getAttribute('data-dmg-download'));
+                });
+
+                const urlInput = container.querySelector('#safari-url-input');
+                urlInput.onkeydown = (e) => {
+                    if (e.key === 'Enter') {
+                        const val = urlInput.value.trim().toLowerCase();
+                        if (val.includes('baidu')) currentUrl = 'baidu.com';
+                        else if (val.includes('apple')) currentUrl = 'apple.com.cn';
+                        else currentUrl = 'macstore.cn';
+                        renderPage();
+                    }
+                };
+                container.querySelector('#safari-refresh-btn').onclick = () => renderPage();
+            }
+
+            renderPage();
+        }
+
+        /* --- 2.5 经典 macOS .dmg 拖拽安装器窗口 --- */
+        function openDmgInstaller(appId) {
+            const app = STORE_APPS.find(a => a.id === appId);
+            if (!app) return;
+            openApp('dmginstaller', {
+                forceNew: true,
+                title: `${app.name} 安装磁盘映像`,
+                appId: appId
+            });
+        }
+
+        function renderDmgInstaller(container, appId, winId) {
+            const app = STORE_APPS.find(a => a.id === appId) || STORE_APPS[0];
+            const isAlreadyInstalled = state.installedAppIds.includes(app.id);
+
+            container.innerHTML = `
+                <div class="flex-1 bg-gradient-to-b from-slate-100 to-slate-200 dark:from-zinc-800 dark:to-zinc-900 flex flex-col items-center justify-center p-6 text-center relative select-none">
+                    <div class="text-xs font-semibold opacity-75 mb-6">
+                        ${isAlreadyInstalled ? `“${app.name}” 已安装在你的应用程序文件夹中` : `将“${app.name}”拖入“应用程序”文件夹以完成安装`}
+                    </div>
+
+                    <div class="flex items-center justify-center gap-6 sm:gap-10">
+                        <div id="dmg-drag-app" draggable="true" class="flex flex-col items-center gap-2 cursor-grab active:cursor-grabbing group">
+                            <div class="w-20 h-20 rounded-2xl bg-gradient-to-br ${app.gradient} text-white flex items-center justify-center text-3xl shadow-xl border border-white/40 group-hover:scale-105 transition">
+                                <i class="fa-solid ${app.iconFallback || app.icon}"></i>
+                            </div>
+                            <span class="text-xs font-bold">${app.name}.app</span>
+                        </div>
+
+                        <div class="text-2xl text-blue-500 animate-pulse">
+                            <i class="fa-solid fa-arrow-right-long"></i>
+                        </div>
+
+                        <div id="dmg-drop-target" class="flex flex-col items-center gap-2 p-3 rounded-2xl border-2 border-dashed border-transparent transition">
+                            <div class="w-20 h-20 rounded-2xl bg-gradient-to-br from-sky-400 to-blue-600 text-white flex items-center justify-center text-3xl shadow-xl border border-white/40">
+                                <i class="fa-solid fa-folder-open"></i>
+                            </div>
+                            <span class="text-xs font-bold">应用程序</span>
+                        </div>
+                    </div>
+
+                    <div class="mt-7 flex items-center gap-3">
+                        <button id="dmg-quick-install-btn" class="px-4 py-1.5 rounded-full bg-blue-500 hover:bg-blue-600 text-white text-xs font-bold shadow transition">
+                            ${isAlreadyInstalled ? '立即打开应用' : '一键拷贝至应用程序'}
+                        </button>
+                    </div>
+                </div>
+            `;
+
+            const dragEl = container.querySelector('#dmg-drag-app');
+            const dropEl = container.querySelector('#dmg-drop-target');
+            const quickBtn = container.querySelector('#dmg-quick-install-btn');
+
+            function triggerDmgCopy() {
+                if (state.installedAppIds.includes(app.id)) {
+                    closeWindow(winId);
+                    openApp(app.id);
+                    return;
+                }
+                quickBtn.disabled = true;
+                quickBtn.textContent = '正在拷贝文件...';
+                installStoreApp(app.id, (prog) => {
+                    quickBtn.textContent = `正在拷贝 (${prog}%)...`;
+                    if (prog >= 100) {
+                        setTimeout(() => closeWindow(winId), 300);
+                    }
+                });
+            }
+
+            dragEl.addEventListener('dragstart', (e) => {
+                e.dataTransfer.setData('text/plain', app.id);
+                dropEl.classList.add('border-blue-500', 'bg-blue-500/10', 'scale-105');
+            });
+            dragEl.addEventListener('dragend', () => {
+                dropEl.classList.remove('border-blue-500', 'bg-blue-500/10', 'scale-105');
+            });
+            dropEl.addEventListener('dragover', (e) => e.preventDefault());
+            dropEl.addEventListener('drop', (e) => {
+                e.preventDefault();
+                dropEl.classList.remove('border-blue-500', 'bg-blue-500/10', 'scale-105');
+                triggerDmgCopy();
+            });
+            quickBtn.onclick = triggerDmgCopy;
+        }
+
+        /* --- 3. 终端 (Terminal) --- */
+        function renderTerminal(container) {
+            let currentDir = '~';
+
+            container.innerHTML = `
+                <div id="term-scroll" class="flex-1 bg-[#1e1e1e]/95 text-emerald-400 font-mono text-xs p-3.5 overflow-y-auto selectable-text cursor-text">
+                    <div class="text-gray-400 mb-2">Last login: ${new Date().toDateString()} on ttys001</div>
+                    <div class="text-sky-300 mb-3">欢迎使用 macOS Zsh 终端。输入 <span class="text-amber-300 font-bold">help</span> 查看可用命令（支持 <span class="text-amber-300 font-bold">brew install</span> 安装应用）。</div>
+                    <div id="term-history" class="space-y-2"></div>
+                    <div class="flex items-center gap-2 mt-2">
+                        <span id="term-prompt" class="text-emerald-400 font-bold shrink-0">guest@MacBook-Pro ~ %</span>
+                        <input id="term-input" type="text" autocomplete="off" spellcheck="false" class="flex-1 bg-transparent text-white outline-none caret-white" />
+                    </div>
+                </div>
+            `;
+
+            const scrollBox = container.querySelector('#term-scroll');
+            const historyBox = container.querySelector('#term-history');
+            const promptEl = container.querySelector('#term-prompt');
+            const inputEl = container.querySelector('#term-input');
+
+            scrollBox.onclick = () => inputEl.focus();
+            setTimeout(() => inputEl.focus(), 50);
+
+            function execCommand(raw) {
+                const cmdLine = raw.trim();
+                const entry = document.createElement('div');
+                entry.innerHTML = `<div class="text-white"><span class="text-emerald-400 font-bold">guest@MacBook-Pro ${currentDir} %</span> ${escapeHtml(cmdLine)}</div>`;
+
+                if (!cmdLine) {
+                    historyBox.appendChild(entry);
+                    return;
+                }
+
+                const parts = cmdLine.split(/\s+/);
+                const cmd = parts[0].toLowerCase();
+                const args = parts.slice(1);
+                const out = document.createElement('div');
+                out.className = 'text-gray-300 whitespace-pre-wrap leading-relaxed mt-1';
+
+                switch (cmd) {
+                    case 'help':
+                        out.innerHTML = `可用命令列表：
+  <span class="text-amber-300">brew list</span>           列出所有已安装的第三方 App
+  <span class="text-amber-300">brew search</span>         查看商店可安装的应用 ID 列表
+  <span class="text-amber-300">brew install &lt;id&gt;</span>   通过 Homebrew 安装应用 (如: brew install game2048)
+  <span class="text-amber-300">brew uninstall &lt;id&gt;</span> 卸载指定应用
+  <span class="text-amber-300">neofetch</span>            显示系统硬件信息与 Apple ASCII 徽标
+  <span class="text-amber-300">ls</span>                  列出当前目录文件
+  <span class="text-amber-300">cd [目录]</span>           切换目录 (支持 Desktop, Documents, ~)
+  <span class="text-amber-300">cat [文件]</span>          查看文件内容 (如: cat 欢迎使用.txt)
+  <span class="text-amber-300">date</span>                显示当前日期与时间
+  <span class="text-amber-300">clear</span>               清空终端屏幕`;
+                        break;
+                    case 'brew': {
+                        const subCmd = (args[0] || '').toLowerCase();
+                        const pkgId = (args[1] || '').toLowerCase();
+                        if (subCmd === 'list') {
+                            const names = state.installedAppIds.map(id => {
+                                const a = STORE_APPS.find(x => x.id === id);
+                                return a ? `${a.id} (${a.name})` : id;
+                            });
+                            out.innerHTML = `<span class="text-emerald-400">==> 已安装的 Casks (${names.length}):</span>\n${names.length ? names.join('   ') : '(空)'}`;
+                        } else if (subCmd === 'search') {
+                            out.innerHTML = `<span class="text-sky-400">==> App Store / Homebrew 可用软件包:</span>\n` +
+                                STORE_APPS.map(a => `  ${a.id.padEnd(14)} - ${a.name} (${a.subtitle})`).join('\n');
+                        } else if (subCmd === 'install') {
+                            const targetApp = STORE_APPS.find(a => a.id === pkgId);
+                            if (!targetApp) {
+                                out.textContent = `Error: No available formula or cask with the name "${pkgId}". 运行 brew search 查看可用 ID。`;
+                            } else if (state.installedAppIds.includes(pkgId)) {
+                                out.textContent = `Warning: Cask '${pkgId}' is already installed.`;
+                            } else {
+                                out.innerHTML = `<span class="text-emerald-400">==> Downloading ${targetApp.name} (${targetApp.size})...</span>\n<span class="text-sky-400">==> Installing Cask ${pkgId}...</span>`;
+                                installStoreApp(pkgId);
+                            }
+                        } else if (subCmd === 'uninstall' || subCmd === 'remove') {
+                            const targetApp = STORE_APPS.find(a => a.id === pkgId);
+                            if (!targetApp || !state.installedAppIds.includes(pkgId)) {
+                                out.textContent = `Error: Cask '${pkgId}' is not installed.`;
+                            } else {
+                                uninstallStoreApp(pkgId);
+                                out.innerHTML = `<span class="text-amber-300">==> Uninstalling Cask ${pkgId}... Done!</span>`;
+                            }
+                        } else {
+                            out.textContent = '用法: brew [list | search | install <app_id> | uninstall <app_id>]';
+                        }
+                        break;
+                    }
+                    case 'ls':
+                        out.innerHTML = `<span class="text-sky-400">Applications/</span>   <span class="text-sky-400">Desktop/</span>   <span class="text-sky-400">Documents/</span>   <span class="text-sky-400">Downloads/</span>   欢迎使用.txt   系统说明.md`;
+                        break;
+                    case 'pwd':
+                        out.textContent = currentDir === '~' ? '/Users/guest' : `/Users/guest/${currentDir}`;
+                        break;
+                    case 'whoami':
+                        out.textContent = 'guest';
+                        break;
+                    case 'date':
+                        out.textContent = new Date().toString();
+                        break;
+                    case 'cd':
+                        if (!args[0] || args[0] === '~') {
+                            currentDir = '~';
+                        } else {
+                            currentDir = args[0].replace('/', '');
+                        }
+                        promptEl.textContent = `guest@MacBook-Pro ${currentDir} %`;
+                        break;
+                    case 'cat':
+                        if (!args[0]) {
+                            out.textContent = '用法: cat <文件名>';
+                        } else if (virtualFiles[args[0]]) {
+                            out.textContent = virtualFiles[args[0]];
+                        } else {
+                            out.textContent = `cat: ${args[0]}: No such file or directory`;
+                        }
+                        break;
+                    case 'neofetch':
+                        out.innerHTML = `<span class="text-emerald-400">                    'c.          guest@MacBook-Pro</span>
+<span class="text-emerald-400">                 ,xNMM.          -------------------</span>
+<span class="text-emerald-400">               .OMMMMo           OS: macOS Sequoia 15.2 arm64</span>
+<span class="text-emerald-400">               OMMM0,            Host: MacBookPro18,2</span>
+<span class="text-amber-300">     .;loddo:' loolloddol;.      Kernel: Darwin 24.2.0</span>
+<span class="text-amber-300">   cKMMMMMMMMMMNWMMMMMMMMMM0:    Shell: zsh 5.9</span>
+<span class="text-red-400"> .KMMMMMMMMMMMMMMMMMMMMMMMWd.    CPU: Apple M4 Max (16 Cores)</span>
+<span class="text-red-400"> XMMMMMMMMMMMMMMMMMMMMMMMX.      GPU: Apple M4 Max (40 Cores)</span>
+<span class="text-purple-400">;MMMMMMMMMMMMMMMMMMMMMMMM:       Memory: 64 GB Unified Memory</span>
+<span class="text-sky-400">.MMMMMMMMMMMMMMMMMMMMMMMM.       Apps: ${state.installedAppIds.length} Third-Party Installed</span>`;
+                        break;
+                    case 'clear':
+                        historyBox.innerHTML = '';
+                        return;
+                    default:
+                        out.textContent = `zsh: command not found: ${cmd}. 输入 'help' 查看帮助。`;
+                }
+
+                entry.appendChild(out);
+                historyBox.appendChild(entry);
+                scrollBox.scrollTop = scrollBox.scrollHeight;
+            }
+
+            inputEl.onkeydown = (e) => {
+                if (e.key === 'Enter') {
+                    execCommand(inputEl.value);
+                    inputEl.value = '';
+                }
+            };
+        }
+
+        /* --- 4. 备忘录 (Notes) --- */
+        function renderNotes(container) {
+            let selectedId = state.notes[0]?.id || null;
+
+            function saveNotes() {
+                localStorage.setItem('macos_sim_notes', JSON.stringify(state.notes));
+            }
+
+            function renderUI() {
+                const activeNote = state.notes.find(n => n.id === selectedId);
+                container.innerHTML = `
+                    <div class="flex flex-1 h-full overflow-hidden">
+                        <div class="w-44 sm:w-52 bg-black/5 dark:bg-white/5 border-r border-gray-400/20 flex flex-col shrink-0">
+                            <div class="p-2.5 border-b border-gray-400/20 flex items-center justify-between">
+                                <span class="text-xs font-bold opacity-70">全部备忘录 (${state.notes.length})</span>
+                                <button id="note-add-btn" title="新建备忘录" class="w-6 h-6 rounded hover:bg-amber-500/20 text-amber-500 flex items-center justify-center transition">
+                                    <i class="fa-solid fa-pen-to-square text-xs"></i>
+                                </button>
+                            </div>
+                            <div class="flex-1 overflow-y-auto p-1.5 space-y-1">
+                                ${state.notes.map(n => `
+                                    <div data-note-id="${n.id}" class="note-list-item p-2.5 rounded-lg cursor-pointer transition ${n.id === selectedId ? 'bg-amber-400/30 border border-amber-400/40' : 'hover:bg-black/5 dark:hover:bg-white/5'}">
+                                        <div class="text-xs font-bold truncate">${escapeHtml(n.title || '新建备忘录')}</div>
+                                        <div class="text-[10px] opacity-60 truncate mt-0.5">${escapeHtml(n.updatedAt)} · ${escapeHtml(n.content.slice(0, 20))}</div>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        </div>
+
+                        <div class="flex-1 flex flex-col bg-white/50 dark:bg-zinc-900/50 overflow-hidden">
+                            ${activeNote ? `
+                                <div class="h-9 px-4 border-b border-gray-400/15 flex items-center justify-between text-[11px] opacity-60 shrink-0">
+                                    <span>最后编辑：${escapeHtml(activeNote.updatedAt)}</span>
+                                    <button id="note-del-btn" class="text-red-500 hover:underline">删除此条</button>
+                                </div>
+                                <input id="note-title-input" type="text" value="${escapeHtml(activeNote.title)}" placeholder="标题"
+                                    class="px-5 pt-4 pb-2 bg-transparent text-lg font-bold outline-none" />
+                                <textarea id="note-content-input" placeholder="输入备忘内容..."
+                                    class="flex-1 px-5 py-2 bg-transparent text-xs sm:text-sm leading-relaxed outline-none resize-none selectable-text">${escapeHtml(activeNote.content)}</textarea>
+                            ` : `
+                                <div class="flex-1 flex items-center justify-center text-xs opacity-50">点击左上角新建一条备忘录</div>
+                            `}
+                        </div>
+                    </div>
+                `;
+
+                container.querySelector('#note-add-btn').onclick = () => {
+                    const newNote = {
+                        id: 'note-' + Date.now(),
+                        title: '新建备忘录',
+                        content: '',
+                        updatedAt: '刚刚'
+                    };
+                    state.notes.unshift(newNote);
+                    selectedId = newNote.id;
+                    saveNotes();
+                    renderUI();
+                };
+
+                container.querySelectorAll('.note-list-item').forEach(el => {
+                    el.onclick = () => {
+                        selectedId = el.getAttribute('data-note-id');
+                        renderUI();
+                    };
+                });
+
+                if (activeNote) {
+                    const titleInp = container.querySelector('#note-title-input');
+                    const contentInp = container.querySelector('#note-content-input');
+                    titleInp.oninput = (e) => {
+                        activeNote.title = e.target.value;
+                        activeNote.updatedAt = '刚刚';
+                        saveNotes();
+                    };
+                    contentInp.oninput = (e) => {
+                        activeNote.content = e.target.value;
+                        activeNote.updatedAt = '刚刚';
+                        saveNotes();
+                    };
+                    container.querySelector('#note-del-btn').onclick = () => {
+                        state.notes = state.notes.filter(n => n.id !== activeNote.id);
+                        selectedId = state.notes[0]?.id || null;
+                        saveNotes();
+                        renderUI();
+                    };
+                }
+            }
+
+            renderUI();
+        }
+
+        /* --- 5. 计算器 (Calculator) --- */
+        function renderCalculator(container) {
+            let current = '0';
+            let previous = null;
+            let operator = null;
+            let resetNext = false;
+
+            const buttons = [
+                { label: 'AC', type: 'func' }, { label: '+/-', type: 'func' }, { label: '%', type: 'func' }, { label: '÷', type: 'op' },
+                { label: '7', type: 'num' }, { label: '8', type: 'num' }, { label: '9', type: 'num' }, { label: '×', type: 'op' },
+                { label: '4', type: 'num' }, { label: '5', type: 'num' }, { label: '6', type: 'num' }, { label: '-', type: 'op' },
+                { label: '1', type: 'num' }, { label: '2', type: 'num' }, { label: '3', type: 'num' }, { label: '+', type: 'op' },
+                { label: '0', type: 'num', wide: true }, { label: '.', type: 'num' }, { label: '=', type: 'op' }
+            ];
+
+            function calculate(a, b, op) {
+                if (op === '+') return a + b;
+                if (op === '-') return a - b;
+                if (op === '×') return a * b;
+                if (op === '÷') return b === 0 ? '错误' : a / b;
+                return b;
+            }
+
+            function handlePress(btn) {
+                if (btn.type === 'num') {
+                    if (current === '错误') current = '0';
+                    if (resetNext) {
+                        current = btn.label === '.' ? '0.' : btn.label;
+                        resetNext = false;
+                    } else {
+                        if (btn.label === '.' && current.includes('.')) return;
+                        current = current === '0' && btn.label !== '.' ? btn.label : current + btn.label;
+                    }
+                } else if (btn.type === 'func') {
+                    if (btn.label === 'AC') {
+                        current = '0'; previous = null; operator = null;
+                    } else if (btn.label === '+/-') {
+                        current = String(parseFloat(current) * -1);
+                    } else if (btn.label === '%') {
+                        current = String(parseFloat(current) / 100);
+                    }
+                } else if (btn.type === 'op') {
+                    if (btn.label === '=') {
+                        if (operator && previous !== null) {
+                            const res = calculate(parseFloat(previous), parseFloat(current), operator);
+                            current = typeof res === 'number' ? String(Number(res.toFixed(8))) : res;
+                            previous = null;
+                            operator = null;
+                            resetNext = true;
+                        }
+                    } else {
+                        if (operator && !resetNext && previous !== null) {
+                            const res = calculate(parseFloat(previous), parseFloat(current), operator);
+                            current = typeof res === 'number' ? String(Number(res.toFixed(8))) : res;
+                        }
+                        previous = current;
+                        operator = btn.label;
+                        resetNext = true;
+                    }
+                }
+                updateDisplay();
+            }
+
+            function updateDisplay() {
+                const disp = container.querySelector('#calc-display');
+                if (disp) disp.textContent = current;
+            }
+
+            container.innerHTML = `
+                <div class="flex-1 bg-[#1c1c1e] text-white flex flex-col justify-between p-3 select-none">
+                    <div id="calc-display" class="text-right text-4xl font-light tracking-tight px-2 pt-4 pb-2 truncate" style="font-variant-numeric: tabular-nums;">0</div>
+                    <div class="grid grid-cols-4 gap-2">
+                        ${buttons.map((b, i) => `
+                            <button data-idx="${i}" class="calc-btn h-11 rounded-full font-medium text-base flex items-center justify-center transition active:brightness-125 ${
+                                b.wide ? 'col-span-2 justify-start pl-5' : ''
+                            } ${
+                                b.type === 'func' ? 'bg-[#a5a5a5] text-black' :
+                                b.type === 'op' ? 'bg-[#ff9f0a] text-white' :
+                                'bg-[#333333] text-white'
+                            }">
+                                ${b.label}
+                            </button>
+                        `).join('')}
+                    </div>
+                </div>
+            `;
+
+            container.querySelectorAll('.calc-btn').forEach(el => {
+                el.onclick = () => handlePress(buttons[parseInt(el.getAttribute('data-idx'))]);
+            });
+        }
+
+        /* --- 6. 系统设置 (System Settings) --- */
+        function renderSettings(container) {
+            const wpList = [
+                { id: 'wallpaper-sequoia', name: 'Sequoia 红杉林暮光' },
+                { id: 'wallpaper-sonoma', name: 'Sonoma 索诺玛晨曦' },
+                { id: 'wallpaper-ventura', name: 'Ventura 落日余晖' },
+                { id: 'wallpaper-monterey', name: 'Monterey 午夜紫霞' },
+                { id: 'wallpaper-aurora', name: 'Aurora 极光翠影' }
+            ];
+
+            const installedStoreList = STORE_APPS.filter(a => state.installedAppIds.includes(a.id));
+
+            container.innerHTML = `
+                <div class="flex-1 overflow-y-auto p-5 bg-white/40 dark:bg-black/20 space-y-5">
+                    <div class="flex items-center gap-4 p-4 rounded-2xl macos-glass">
+                        <div class="w-14 h-14 rounded-full bg-gradient-to-tr from-blue-500 to-purple-600 text-white flex items-center justify-center text-2xl shadow">
+                            <i class="fa-solid fa-user-astronaut"></i>
+                        </div>
+                        <div>
+                            <div class="text-base font-bold">访客用户 (Guest)</div>
+                            <div class="text-xs opacity-65">Apple ID · iCloud+、App Store 与媒体服务</div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <h3 class="text-xs font-bold opacity-70 mb-2.5">外观模式</h3>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div onclick="if(state.darkMode) toggleDarkMode(); renderSettings(this.closest('[id$=-body]'))" class="p-3 rounded-xl border-2 cursor-pointer flex items-center justify-between ${!state.darkMode ? 'border-blue-500 bg-blue-500/10' : 'border-transparent bg-black/5 dark:bg-white/5'}">
+                                <span class="text-xs font-semibold"><i class="fa-solid fa-sun text-amber-500 mr-2"></i>浅色模式</span>
+                                ${!state.darkMode ? '<i class="fa-solid fa-circle-check text-blue-500"></i>' : ''}
+                            </div>
+                            <div onclick="if(!state.darkMode) toggleDarkMode(); renderSettings(this.closest('[id$=-body]'))" class="p-3 rounded-xl border-2 cursor-pointer flex items-center justify-between ${state.darkMode ? 'border-blue-500 bg-blue-500/10' : 'border-transparent bg-black/5 dark:bg-white/5'}">
+                                <span class="text-xs font-semibold"><i class="fa-solid fa-moon text-indigo-400 mr-2"></i>深色模式</span>
+                                ${state.darkMode ? '<i class="fa-solid fa-circle-check text-blue-500"></i>' : ''}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <h3 class="text-xs font-bold opacity-70 mb-2.5">动态桌面墙纸</h3>
+                        <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                            ${wpList.map(wp => `
+                                <div data-wp="${wp.id}" class="wp-card cursor-pointer group">
+                                    <div class="h-20 rounded-xl ${wp.id} border-2 ${state.wallpaper === wp.id ? 'border-blue-500 ring-2 ring-blue-500/40' : 'border-white/30'} shadow-md group-hover:scale-[1.02] transition"></div>
+                                    <div class="text-[11px] font-medium mt-1.5 text-center">${wp.name}</div>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+
+                    <div>
+                        <div class="flex items-center justify-between mb-2">
+                            <h3 class="text-xs font-bold opacity-70">已安装的第三方应用程序 (${installedStoreList.length})</h3>
+                            <button onclick="openApp('appstore')" class="text-[11px] text-blue-500 hover:underline">前往 App Store 下载更多</button>
+                        </div>
+                        <div class="rounded-xl macos-glass divide-y divide-gray-400/20">
+                            ${installedStoreList.length === 0 ? `
+                                <div class="p-4 text-center text-xs opacity-55">暂未安装第三方应用</div>
+                            ` : installedStoreList.map(app => `
+                                <div class="px-3.5 py-2.5 flex items-center justify-between text-xs">
+                                    <div class="flex items-center gap-2.5">
+                                        <div class="w-7 h-7 rounded-lg bg-gradient-to-br ${app.gradient} text-white flex items-center justify-center text-xs">
+                                            <i class="fa-solid ${app.iconFallback || app.icon}"></i>
+                                        </div>
+                                        <div>
+                                            <div class="font-semibold">${app.name}</div>
+                                            <div class="text-[10px] opacity-60">${app.size} · v${app.version}</div>
+                                        </div>
+                                    </div>
+                                    <button onclick="uninstallStoreApp('${app.id}')" class="px-2.5 py-1 rounded bg-red-500/15 hover:bg-red-500 text-red-500 hover:text-white text-[11px] font-semibold transition">
+                                        卸载
+                                    </button>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            container.querySelectorAll('.wp-card').forEach(el => {
+                el.onclick = () => {
+                    setWallpaper(el.getAttribute('data-wp'));
+                    renderSettings(container);
+                };
+            });
+        }
+
+        /* --- 7. 废纸篓 (Trash) --- */
+        function renderTrash(container) {
+            function renderUI() {
+                container.innerHTML = `
+                    <div class="flex-1 flex flex-col bg-white/40 dark:bg-black/20">
+                        <div class="h-10 px-4 border-b border-gray-400/20 flex items-center justify-between shrink-0">
+                            <span class="text-xs opacity-70">废纸篓中有 ${state.trashItems.length} 个项目</span>
+                            <button id="empty-trash-btn" class="px-3 py-1 rounded-lg bg-red-500 hover:bg-red-600 text-white text-xs font-medium transition ${state.trashItems.length === 0 ? 'opacity-40 pointer-events-none' : ''}">
+                                清倒废纸篓
+                            </button>
+                        </div>
+                        <div class="flex-1 overflow-y-auto p-4">
+                            ${state.trashItems.length === 0 ? `
+                                <div class="h-full flex flex-col items-center justify-center opacity-45 text-xs gap-2">
+                                    <i class="fa-solid fa-trash-can text-3xl"></i>
+                                    <span>废纸篓为空</span>
+                                </div>
+                            ` : `
+                                <div class="grid grid-cols-3 sm:grid-cols-4 gap-4">
+                                    ${state.trashItems.map(item => `
+                                        <div class="flex flex-col items-center p-2.5 rounded-xl bg-white/40 dark:bg-white/5 text-center">
+                                            <i class="fa-solid ${item.type === 'image' ? 'fa-file-image text-pink-500' : 'fa-file-word text-blue-500'} text-3xl mb-2"></i>
+                                            <div class="text-xs font-medium break-all">${escapeHtml(item.name)}</div>
+                                            <div class="text-[10px] opacity-55 mt-0.5">${escapeHtml(item.size)}</div>
+                                        </div>
+                                    `).join('')}
+                                </div>
+                            `}
+                        </div>
+                    </div>
+                `;
+                const btn = container.querySelector('#empty-trash-btn');
+                if (btn) {
+                    btn.onclick = () => {
+                        state.trashItems = [];
+                        renderUI();
+                        showToast('废纸篓已清空');
+                    };
+                }
+            }
+            renderUI();
+        }
+
+        /* --- 8. 文本编辑 (TextEdit) --- */
+        function renderTextEdit(container, fileName) {
+            const initialText = virtualFiles[fileName] || '';
+            container.innerHTML = `
+                <div class="flex-1 flex flex-col bg-white/75 dark:bg-zinc-900/80">
+                    <div class="px-3 py-1.5 border-b border-gray-400/20 flex items-center justify-between text-xs bg-black/5">
+                        <span class="font-medium opacity-75">${escapeHtml(fileName)}</span>
+                        <button id="te-save-btn" class="px-2.5 py-0.5 rounded bg-blue-500 text-white hover:bg-blue-600 transition">保存更改</button>
+                    </div>
+                    <textarea id="te-area" class="flex-1 p-4 bg-transparent text-xs sm:text-sm font-mono leading-relaxed outline-none resize-none selectable-text">${escapeHtml(initialText)}</textarea>
+                </div>
+            `;
+            container.querySelector('#te-save-btn').onclick = () => {
+                virtualFiles[fileName] = container.querySelector('#te-area').value;
+                showToast(`已保存“${fileName}”`);
+            };
+        }
+
+        /* --- 9. 关于本机 (About This Mac) --- */
+        function renderAbout(container) {
+            container.innerHTML = `
+                <div class="flex-1 flex flex-col items-center justify-center p-6 text-center bg-white/40 dark:bg-black/20">
+                    <div class="w-20 h-20 rounded-2xl bg-gradient-to-tr from-slate-700 to-zinc-900 text-white flex items-center justify-center text-4xl shadow-xl mb-4 border border-white/20">
+                        <i class="fa-solid fa-laptop"></i>
+                    </div>
+                    <h2 class="text-xl font-bold">MacBook Pro</h2>
+                    <div class="text-xs opacity-60 mb-5">16 英寸，2025 年款 · Apple M4 Max</div>
+
+                    <div class="w-full space-y-2 text-xs text-left bg-white/50 dark:bg-white/5 p-3.5 rounded-xl border border-gray-400/20">
+                        <div class="flex justify-between"><span class="opacity-65">芯片</span><span class="font-semibold">Apple M4 Max</span></div>
+                        <div class="flex justify-between"><span class="opacity-65">内存</span><span class="font-semibold">64 GB 统一内存</span></div>
+                        <div class="flex justify-between"><span class="opacity-65">启动磁盘</span><span class="font-semibold">Macintosh HD</span></div>
+                        <div class="flex justify-between"><span class="opacity-65">macOS</span><span class="font-semibold">Sequoia 15.2</span></div>
+                    </div>
+
+                    <button onclick="openApp('settings')" class="mt-5 px-4 py-1.5 rounded-lg bg-blue-500 hover:bg-blue-600 text-white text-xs font-medium shadow transition">
+                        更多信息...
+                    </button>
+                </div>
+            `;
+        }
+
+        /* --- App A: VS Code 轻量代码编辑器 --- */
+        function renderVSCode(container) {
+            const sampleJs = `// 在此编写 JavaScript 代码并点击右上角【运行 JS】\nconst apps = ["Finder", "App Store", "VS Code", "Apple Music"];\nconsole.log("macOS Sequoia 已就绪，当前核心组件：");\napps.forEach((app, i) => console.log(\`  [\${i + 1}] \${app}\`));\n\nconst sum = [10, 20, 30, 40].reduce((a, b) => a + b, 0);\nconsole.log("计算结果 sum =", sum);`;
+            const sampleHtml = `<div style="font-family:sans-serif;padding:24px;text-align:center;background:linear-gradient(135deg,#3b82f6,#8b5cf6);color:white;border-radius:16px;">\n  <h2>Hello from VS Code on macOS!</h2>\n  <p>实时 HTML/CSS 预览已成功渲染 ✨</p>\n</div>`;
+
+            let activeLang = 'js';
+
+            container.innerHTML = `
+                <div class="flex-1 flex flex-col bg-[#1e1e1e] text-gray-200 overflow-hidden">
+                    <div class="h-9 px-3 bg-[#252526] border-b border-black/40 flex items-center justify-between text-xs shrink-0">
+                        <div class="flex items-center gap-1">
+                            <button id="vsc-tab-js" class="px-3 py-1 rounded bg-[#1e1e1e] text-sky-400 font-medium">main.js</button>
+                            <button id="vsc-tab-html" class="px-3 py-1 rounded text-gray-400 hover:text-white">preview.html</button>
+                        </div>
+                        <button id="vsc-run-btn" class="px-3 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-semibold flex items-center gap-1.5 transition">
+                            <i class="fa-solid fa-play text-[10px]"></i> 运行 / 预览
+                        </button>
+                    </div>
+                    <div class="flex-1 flex flex-col sm:flex-row overflow-hidden">
+                        <textarea id="vsc-editor" spellcheck="false" class="flex-1 p-3.5 bg-[#1e1e1e] text-emerald-300 font-mono text-xs leading-relaxed outline-none resize-none selectable-text border-b sm:border-b-0 sm:border-r border-black/40">${sampleJs}</textarea>
+                        <div id="vsc-output" class="h-40 sm:h-auto sm:w-2/5 p-3 bg-[#181818] font-mono text-xs overflow-y-auto selectable-text text-gray-300">
+                            <div class="text-gray-500 mb-1">// 控制台输出区</div>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            const editor = container.querySelector('#vsc-editor');
+            const output = container.querySelector('#vsc-output');
+            const tabJs = container.querySelector('#vsc-tab-js');
+            const tabHtml = container.querySelector('#vsc-tab-html');
+
+            tabJs.onclick = () => {
+                activeLang = 'js';
+                editor.value = sampleJs;
+                tabJs.className = 'px-3 py-1 rounded bg-[#1e1e1e] text-sky-400 font-medium';
+                tabHtml.className = 'px-3 py-1 rounded text-gray-400 hover:text-white';
+                output.innerHTML = `<div class="text-gray-500 mb-1">// 控制台输出区</div>`;
+            };
+
+            tabHtml.onclick = () => {
+                activeLang = 'html';
+                editor.value = sampleHtml;
+                tabHtml.className = 'px-3 py-1 rounded bg-[#1e1e1e] text-orange-400 font-medium';
+                tabJs.className = 'px-3 py-1 rounded text-gray-400 hover:text-white';
+                output.innerHTML = editor.value;
+            };
+
+            container.querySelector('#vsc-run-btn').onclick = () => {
+                if (activeLang === 'html') {
+                    output.innerHTML = editor.value;
+                    return;
+                }
+                const logs = [];
+                const customConsole = {
+                    log: (...args) => logs.push(args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' ')),
+                    error: (...args) => logs.push('[Error] ' + args.join(' '))
+                };
+                try {
+                    const fn = new Function('console', editor.value);
+                    fn(customConsole);
+                    output.innerHTML = `<div class="text-emerald-400 mb-1">✓ 执行成功：</div>` +
+                        logs.map(l => `<div class="whitespace-pre-wrap py-0.5">${escapeHtml(l)}</div>`).join('');
+                } catch (err) {
+                    output.innerHTML = `<div class="text-red-400">✕ 运行错误：${escapeHtml(err.message)}</div>`;
+                }
+            };
+        }
+
+        /* --- App B: Apple Music 合成器音乐播放器 --- */
+        function renderMusicPlayer(container) {
+            const tracks = [
+                { title: 'Sequoia 晨曦微光', artist: 'Ambient Synth Lab', notes: [261.63, 329.63, 392.00, 493.88, 523.25], gradient: 'from-rose-500 to-amber-500' },
+                { title: '深夜编码 Lo-Fi', artist: 'Cupertino Beats', notes: [220.00, 261.63, 329.63, 392.00, 440.00], gradient: 'from-indigo-500 to-purple-700' },
+                { title: '赛城星夜漫步', artist: 'Kuala Lumpur Chill', notes: [293.66, 349.23, 440.00, 523.25, 587.33], gradient: 'from-cyan-500 to-blue-700' }
+            ];
+            let trackIdx = 0;
+            let isPlaying = false;
+            let audioCtx = null;
+            let noteTimer = null;
+            let step = 0;
+
+            function stopAudio() {
+                clearInterval(noteTimer);
+                noteTimer = null;
+            }
+
+            function startAudio() {
+                stopAudio();
+                if (!audioCtx) {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    audioCtx = new AudioContext();
+                }
+                if (audioCtx.state === 'suspended') audioCtx.resume();
+
+                const playSingleNote = () => {
+                    if (!isPlaying) return;
+                    const track = tracks[trackIdx];
+                    const freq = track.notes[step % track.notes.length];
+                    step++;
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+                    gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.9);
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.start();
+                    osc.stop(audioCtx.currentTime + 0.95);
+                };
+
+                playSingleNote();
+                noteTimer = setInterval(playSingleNote, 650);
+            }
+
+            function renderUI() {
+                const track = tracks[trackIdx];
+                container.innerHTML = `
+                    <div class="flex-1 flex flex-col items-center justify-between p-6 bg-gradient-to-b from-rose-500/10 to-purple-500/10">
+                        <div class="mt-2 relative flex items-center justify-center">
+                            <div class="w-36 h-36 rounded-full bg-gradient-to-tr ${track.gradient} shadow-2xl flex items-center justify-center border-4 border-white/30 ${isPlaying ? 'animate-spin-slow' : ''}">
+                                <div class="w-12 h-12 rounded-full bg-zinc-900 border-2 border-white/50 flex items-center justify-center">
+                                    <div class="w-3 h-3 rounded-full bg-white"></div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="text-center">
+                            <div class="text-base font-bold">${track.title}</div>
+                            <div class="text-xs opacity-65 mt-0.5">${track.artist} · Spatial Synth Audio</div>
+                        </div>
+
+                        <div class="flex items-center gap-6">
+                            <button id="music-prev" class="w-9 h-9 rounded-full hover:bg-black/10 dark:hover:bg-white/10 flex items-center justify-center text-base transition">
+                                <i class="fa-solid fa-backward-step"></i>
+                            </button>
+                            <button id="music-toggle" class="w-12 h-12 rounded-full bg-rose-500 hover:bg-rose-600 text-white flex items-center justify-center text-lg shadow-lg transition">
+                                <i class="fa-solid ${isPlaying ? 'fa-pause' : 'fa-play ml-0.5'}"></i>
+                            </button>
+                            <button id="music-next" class="w-9 h-9 rounded-full hover:bg-black/10 dark:hover:bg-white/10 flex items-center justify-center text-base transition">
+                                <i class="fa-solid fa-forward-step"></i>
+                            </button>
+                        </div>
+
+                        <div class="w-full space-y-1 pt-2 border-t border-gray-400/20">
+                            ${tracks.map((t, idx) => `
+                                <div data-track="${idx}" class="music-track-row flex items-center justify-between px-3 py-1.5 rounded-lg text-xs cursor-pointer ${idx === trackIdx ? 'bg-rose-500/20 text-rose-500 font-bold' : 'hover:bg-black/5 dark:hover:bg-white/5'}">
+                                    <span>${idx + 1}. ${t.title}</span>
+                                    <span class="opacity-60 text-[10px]">${t.artist}</span>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                `;
+
+                container.querySelector('#music-toggle').onclick = () => {
+                    isPlaying = !isPlaying;
+                    isPlaying ? startAudio() : stopAudio();
+                    renderUI();
+                };
+                container.querySelector('#music-prev').onclick = () => {
+                    trackIdx = (trackIdx - 1 + tracks.length) % tracks.length;
+                    if (isPlaying) startAudio();
+                    renderUI();
+                };
+                container.querySelector('#music-next').onclick = () => {
+                    trackIdx = (trackIdx + 1) % tracks.length;
+                    if (isPlaying) startAudio();
+                    renderUI();
+                };
+                container.querySelectorAll('.music-track-row').forEach(el => {
+                    el.onclick = () => {
+                        trackIdx = parseInt(el.getAttribute('data-track'));
+                        isPlaying = true;
+                        startAudio();
+                        renderUI();
+                    };
+                });
+            }
+
+            renderUI();
+        }
+
+        /* --- App C: PixelPaint Pro 绘图板 --- */
+        function renderPixelPaint(container) {
+            let brushColor = '#007aff';
+            let brushSize = 5;
+            let isEraser = false;
+
+            container.innerHTML = `
+                <div class="flex-1 flex flex-col bg-neutral-100 dark:bg-zinc-900 overflow-hidden">
+                    <div class="px-3 py-2 border-b border-gray-400/20 flex flex-wrap items-center justify-between gap-2 bg-white/70 dark:bg-black/40 shrink-0">
+                        <div class="flex items-center gap-1.5">
+                            ${['#007aff', '#ff3b30', '#34c759', '#ff9500', '#af52de', '#1c1c1e'].map(c => `
+                                <button data-color="${c}" class="paint-color w-5 h-5 rounded-full border border-white shadow-sm transition hover:scale-110" style="background:${c}"></button>
+                            `).join('')}
+                            <button id="paint-eraser" class="ml-1 px-2 py-1 rounded text-xs bg-black/5 dark:bg-white/10 hover:bg-blue-500 hover:text-white transition">
+                                <i class="fa-solid fa-eraser"></i> 橡皮
+                            </button>
+                        </div>
+                        <div class="flex items-center gap-2 text-xs">
+                            <span>粗细</span>
+                            <input id="paint-size" type="range" min="1" max="24" value="5" class="w-20 accent-blue-500" />
+                            <button id="paint-clear" class="px-2.5 py-1 rounded bg-red-500/15 text-red-500 hover:bg-red-500 hover:text-white transition">清空</button>
+                            <button id="paint-save" class="px-2.5 py-1 rounded bg-blue-500 text-white hover:bg-blue-600 transition">导出 PNG</button>
+                        </div>
+                    </div>
+                    <div class="flex-1 relative p-3 flex items-center justify-center overflow-hidden">
+                        <canvas id="pixelpaint-canvas" class="bg-white rounded-xl shadow-inner cursor-crosshair w-full h-full"></canvas>
+                    </div>
+                </div>
+            `;
+
+            const canvas = container.querySelector('#pixelpaint-canvas');
+            const ctx = canvas.getContext('2d');
+            let painting = false;
+
+            function resizeCanvas() {
+                const rect = canvas.getBoundingClientRect();
+                if (rect.width > 0 && rect.height > 0) {
+                    const temp = ctx.getImageData(0, 0, canvas.width || 1, canvas.height || 1);
+                    canvas.width = rect.width;
+                    canvas.height = rect.height;
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fillRect(0, 0, canvas.width, canvas.height);
+                    ctx.putImageData(temp, 0, 0);
+                }
+            }
+            setTimeout(resizeCanvas, 50);
+
+            function getPos(e) {
+                const rect = canvas.getBoundingClientRect();
+                const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+                const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+                return { x: clientX - rect.left, y: clientY - rect.top };
+            }
+
+            function startDraw(e) {
+                painting = true;
+                const pos = getPos(e);
+                ctx.beginPath();
+                ctx.moveTo(pos.x, pos.y);
+            }
+
+            function draw(e) {
+                if (!painting) return;
+                const pos = getPos(e);
+                ctx.lineWidth = brushSize;
+                ctx.lineCap = 'round';
+                ctx.strokeStyle = isEraser ? '#ffffff' : brushColor;
+                ctx.lineTo(pos.x, pos.y);
+                ctx.stroke();
+            }
+
+            function endDraw() { painting = false; }
+
+            canvas.addEventListener('mousedown', startDraw);
+            canvas.addEventListener('mousemove', draw);
+            window.addEventListener('mouseup', endDraw);
+            canvas.addEventListener('touchstart', startDraw, { passive: true });
+            canvas.addEventListener('touchmove', draw, { passive: true });
+            window.addEventListener('touchend', endDraw);
+
+            container.querySelectorAll('.paint-color').forEach(btn => {
+                btn.onclick = () => {
+                    isEraser = false;
+                    brushColor = btn.getAttribute('data-color');
+                };
+            });
+            container.querySelector('#paint-eraser').onclick = () => { isEraser = true; };
+            container.querySelector('#paint-size').oninput = (e) => { brushSize = parseInt(e.target.value); };
+            container.querySelector('#paint-clear').onclick = () => {
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+            };
+            container.querySelector('#paint-save').onclick = () => {
+                const link = document.createElement('a');
+                link.download = 'PixelPaint_作品.png';
+                link.href = canvas.toDataURL('image/png');
+                link.click();
+                showToast('作品已导出为 PNG 图片！');
+            };
+        }
+
+        /* --- App D: 2048 经典小游戏 --- */
+        function renderGame2048(container) {
+            let board = Array(16).fill(0);
+            let score = 0;
+
+            function addRandomTile() {
+                const empty = board.map((v, i) => v === 0 ? i : -1).filter(i => i !== -1);
+                if (empty.length > 0) {
+                    const idx = empty[Math.floor(Math.random() * empty.length)];
+                    board[idx] = Math.random() < 0.9 ? 2 : 4;
+                }
+            }
+
+            function initGame() {
+                board = Array(16).fill(0);
+                score = 0;
+                addRandomTile();
+                addRandomTile();
+                renderBoard();
+            }
+
+            function slideRow(row) {
+                let arr = row.filter(v => v !== 0);
+                for (let i = 0; i < arr.length - 1; i++) {
+                    if (arr[i] === arr[i + 1]) {
+                        arr[i] *= 2;
+                        score += arr[i];
+                        arr[i + 1] = 0;
+                    }
+                }
+                arr = arr.filter(v => v !== 0);
+                while (arr.length < 4) arr.push(0);
+                return arr;
+            }
+
+            function move(dir) {
+                const prev = board.join(',');
+                for (let r = 0; r < 4; r++) {
+                    let line = [];
+                    for (let c = 0; c < 4; c++) {
+                        if (dir === 'left' || dir === 'right') line.push(board[r * 4 + c]);
+                        else line.push(board[c * 4 + r]);
+                    }
+                    if (dir === 'right' || dir === 'down') line.reverse();
+                    line = slideRow(line);
+                    if (dir === 'right' || dir === 'down') line.reverse();
+                    for (let c = 0; c < 4; c++) {
+                        if (dir === 'left' || dir === 'right') board[r * 4 + c] = line[c];
+                        else board[c * 4 + r] = line[c];
+                    }
+                }
+                if (board.join(',') !== prev) {
+                    addRandomTile();
+                    renderBoard();
+                }
+            }
+
+            const tileColors = {
+                0: 'bg-white/25 dark:bg-white/5 text-transparent',
+                2: 'bg-amber-100 text-gray-800',
+                4: 'bg-amber-200 text-gray-800',
+                8: 'bg-orange-400 text-white',
+                16: 'bg-orange-500 text-white',
+                32: 'bg-red-500 text-white',
+                64: 'bg-red-600 text-white',
+                128: 'bg-yellow-400 text-white',
+                256: 'bg-yellow-500 text-white',
+                512: 'bg-emerald-500 text-white',
+                1024: 'bg-sky-500 text-white',
+                2048: 'bg-purple-600 text-white'
+            };
+
+            function renderBoard() {
+                container.innerHTML = `
+                    <div tabindex="0" id="g2048-focus" class="flex-1 flex flex-col items-center justify-between p-4 outline-none bg-amber-500/10 select-none">
+                        <div class="w-full flex items-center justify-between">
+                            <div>
+                                <div class="text-xl font-extrabold text-amber-600 dark:text-amber-400">2048</div>
+                                <div class="text-[11px] opacity-65">使用方向键或下方按钮合并数字</div>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <div class="px-3 py-1 rounded-xl bg-amber-500/20 text-center">
+                                    <div class="text-[10px] opacity-70">得分</div>
+                                    <div class="text-sm font-bold">${score}</div>
+                                </div>
+                                <button id="g2048-reset" class="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold shadow">新游戏</button>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-4 gap-2.5 bg-amber-900/20 p-3 rounded-2xl w-64 h-64 sm:w-72 sm:h-72">
+                            ${board.map(val => `
+                                <div class="rounded-xl flex items-center justify-center font-extrabold text-xl shadow-sm transition-all ${tileColors[val] || 'bg-indigo-600 text-white'}">
+                                    ${val || ''}
+                                </div>
+                            `).join('')}
+                        </div>
+
+                        <div class="flex items-center gap-2">
+                            <button data-dir="left" class="g2048-btn w-9 h-9 rounded-lg macos-glass flex items-center justify-center"><i class="fa-solid fa-arrow-left"></i></button>
+                            <button data-dir="up" class="g2048-btn w-9 h-9 rounded-lg macos-glass flex items-center justify-center"><i class="fa-solid fa-arrow-up"></i></button>
+                            <button data-dir="down" class="g2048-btn w-9 h-9 rounded-lg macos-glass flex items-center justify-center"><i class="fa-solid fa-arrow-down"></i></button>
+                            <button data-dir="right" class="g2048-btn w-9 h-9 rounded-lg macos-glass flex items-center justify-center"><i class="fa-solid fa-arrow-right"></i></button>
+                        </div>
+                    </div>
+                `;
+
+                const focusBox = container.querySelector('#g2048-focus');
+                focusBox.focus();
+                focusBox.onkeydown = (e) => {
+                    if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) {
+                        e.preventDefault();
+                        move(e.key.replace('Arrow', '').toLowerCase());
+                    }
+                };
+                container.querySelector('#g2048-reset').onclick = initGame;
+                container.querySelectorAll('.g2048-btn').forEach(btn => {
+                    btn.onclick = () => move(btn.getAttribute('data-dir'));
+                });
+            }
+
+            initGame();
+        }
+
+        /* --- App E: 天气 (Weather) --- */
+        function renderWeatherApp(container) {
+            const cities = [
+                { name: '赛城 Cyberjaya', temp: '31°', desc: '局部多云 · 体感 35°', high: '33°', low: '25°', bg: 'from-sky-500 to-blue-700', forecast: ['周二 32° 雷阵雨', '周三 31° 多云', '周四 33° 晴朗', '周五 30° 阵雨'] },
+                { name: '吉隆坡 Kuala Lumpur', temp: '32°', desc: '午后雷阵雨', high: '34°', low: '25°', bg: 'from-slate-600 to-indigo-800', forecast: ['周二 31° 阵雨', '周三 32° 多云', '周四 33° 多云', '周五 31° 雷阵雨'] },
+                { name: '东京 Tokyo', temp: '11°', desc: '晴朗微风', high: '13°', low: '4°', bg: 'from-blue-400 to-indigo-600', forecast: ['周二 12° 晴', '周三 10° 多云', '周四 9° 小雨', '周五 13° 晴'] },
+                { name: '伦敦 London', temp: '8°', desc: '小雨转多云', high: '10°', low: '4°', bg: 'from-zinc-600 to-slate-800', forecast: ['周二 9° 阴', '周三 7° 小雨', '周四 8° 多云', '周五 10° 晴'] }
+            ];
+            let selectedIdx = 0;
+
+            function renderUI() {
+                const city = cities[selectedIdx];
+                container.innerHTML = `
+                    <div class="flex flex-1 h-full overflow-hidden">
+                        <div class="w-40 sm:w-44 bg-black/10 border-r border-gray-400/20 p-2.5 space-y-1.5 shrink-0">
+                            ${cities.map((c, idx) => `
+                                <div data-city="${idx}" class="weather-city p-2.5 rounded-xl cursor-pointer transition ${idx === selectedIdx ? 'bg-blue-500 text-white shadow' : 'hover:bg-black/5 dark:hover:bg-white/10'}">
+                                    <div class="flex justify-between items-center">
+                                        <span class="text-xs font-bold truncate">${c.name.split(' ')[0]}</span>
+                                        <span class="text-sm font-light">${c.temp}</span>
+                                    </div>
+                                    <div class="text-[10px] opacity-75 truncate mt-0.5">${c.desc}</div>
+                                </div>
+                            `).join('')}
+                        </div>
+                        <div class="flex-1 bg-gradient-to-br ${city.bg} text-white p-6 flex flex-col justify-between overflow-y-auto">
+                            <div class="text-center mt-2">
+                                <div class="text-xl font-semibold">${city.name}</div>
+                                <div class="text-6xl font-thin my-2">${city.temp}</div>
+                                <div class="text-xs opacity-90">${city.desc}</div>
+                                <div class="text-xs opacity-80 mt-1">最高 ${city.high} · 最低 ${city.low}</div>
+                            </div>
+                            <div class="bg-white/15 backdrop-blur-md rounded-2xl p-4 border border-white/20 space-y-2">
+                                <div class="text-[11px] font-semibold opacity-75 uppercase">未来天气预报</div>
+                                ${city.forecast.map(f => `
+                                    <div class="flex justify-between text-xs py-1 border-b border-white/10 last:border-none">
+                                        <span>${f.split(' ')[0]}</span>
+                                        <span class="opacity-85">${f.split(' ')[2]}</span>
+                                        <span class="font-bold">${f.split(' ')[1]}</span>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        </div>
+                    </div>
+                `;
+                container.querySelectorAll('.weather-city').forEach(el => {
+                    el.onclick = () => {
+                        selectedIdx = parseInt(el.getAttribute('data-city'));
+                        renderUI();
+                    };
+                });
+            }
+            renderUI();
+        }
+
+        /* --- App F: 番茄钟专注 (Pomodoro Focus) --- */
+        function renderPomodoroApp(container) {
+            let secondsLeft = 25 * 60;
+            let running = false;
+            let mode = 'focus';
+            let interval = null;
+
+            function formatTime(sec) {
+                const m = String(Math.floor(sec / 60)).padStart(2, '0');
+                const s = String(sec % 60).padStart(2, '0');
+                return `${m}:${s}`;
+            }
+
+            function renderUI() {
+                container.innerHTML = `
+                    <div class="flex-1 flex flex-col items-center justify-between p-6 text-center bg-gradient-to-b from-red-500/10 to-orange-500/10">
+                        <div class="flex gap-2 bg-black/5 dark:bg-white/10 p-1 rounded-full">
+                            <button id="pomo-focus" class="px-3.5 py-1 rounded-full text-xs font-semibold ${mode==='focus'?'bg-red-500 text-white':'opacity-70'}">深度专注 25m</button>
+                            <button id="pomo-break" class="px-3.5 py-1 rounded-full text-xs font-semibold ${mode==='break'?'bg-emerald-500 text-white':'opacity-70'}">短休息 5m</button>
+                        </div>
+
+                        <div class="w-44 h-44 rounded-full border-4 ${mode==='focus'?'border-red-500/50':'border-emerald-500/50'} flex flex-col items-center justify-center shadow-inner bg-white/40 dark:bg-black/20">
+                            <div id="pomo-timer" class="text-4xl font-bold tracking-tight" style="font-variant-numeric: tabular-nums;">${formatTime(secondsLeft)}</div>
+                            <div class="text-[11px] opacity-65 mt-1">${running ? '保持专注中...' : '准备就绪'}</div>
+                        </div>
+
+                        <div class="flex items-center gap-3">
+                            <button id="pomo-toggle" class="px-6 py-2 rounded-full ${running ? 'bg-amber-500' : 'bg-red-500'} text-white text-xs font-bold shadow-lg transition">
+                                ${running ? '暂停' : '开始计时'}
+                            </button>
+                            <button id="pomo-reset" class="px-4 py-2 rounded-full macos-glass text-xs font-semibold">重置</button>
+                        </div>
+                    </div>
+                `;
+
+                container.querySelector('#pomo-focus').onclick = () => {
+                    clearInterval(interval); running = false; mode = 'focus'; secondsLeft = 25 * 60; renderUI();
+                };
+                container.querySelector('#pomo-break').onclick = () => {
+                    clearInterval(interval); running = false; mode = 'break'; secondsLeft = 5 * 60; renderUI();
+                };
+                container.querySelector('#pomo-reset').onclick = () => {
+                    clearInterval(interval); running = false; secondsLeft = (mode === 'focus' ? 25 : 5) * 60; renderUI();
+                };
+                container.querySelector('#pomo-toggle').onclick = () => {
+                    running = !running;
+                    if (running) {
+                        interval = setInterval(() => {
+                            if (secondsLeft > 0) {
+                                secondsLeft--;
+                                const disp = container.querySelector('#pomo-timer');
+                                if (disp) disp.textContent = formatTime(secondsLeft);
+                            } else {
+                                clearInterval(interval);
+                                running = false;
+                                showSystemNotification('番茄钟专注', '计时结束！', '已完成一轮番茄时钟周期。', 'fa-stopwatch', 'from-red-500 to-orange-500');
+                                renderUI();
+                            }
+                        }, 1000);
+                    } else {
+                        clearInterval(interval);
+                    }
+                    renderUI();
+                };
+            }
+            renderUI();
+        }
+
+        /* --- App G: JSON 格式化助手 --- */
+        function renderJsonFormatter(container) {
+            const defaultJson = `{"system":"macOS Sequoia","version":"15.2","chip":"Apple M4 Max","installedApps":["VS Code","Apple Music","Weather"]}`;
+            container.innerHTML = `
+                <div class="flex-1 flex flex-col p-3.5 gap-2.5 bg-white/50 dark:bg-zinc-900/60">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold">JSON 格式化与压缩工具</span>
+                        <div class="flex gap-2">
+                            <button id="json-pretty" class="px-3 py-1 rounded-lg bg-emerald-500 text-white text-xs font-semibold">美化缩进</button>
+                            <button id="json-minify" class="px-3 py-1 rounded-lg macos-glass text-xs font-semibold">单行压缩</button>
+                        </div>
+                    </div>
+                    <textarea id="json-area" spellcheck="false" class="flex-1 p-3 rounded-xl bg-black/5 dark:bg-black/40 border border-gray-400/25 font-mono text-xs outline-none resize-none selectable-text">${defaultJson}</textarea>
+                    <div id="json-status" class="text-[11px] text-emerald-500 font-medium">✓ JSON 格式有效</div>
+                </div>
+            `;
+            const area = container.querySelector('#json-area');
+            const status = container.querySelector('#json-status');
+            container.querySelector('#json-pretty').onclick = () => {
+                try {
+                    area.value = JSON.stringify(JSON.parse(area.value), null, 2);
+                    status.className = 'text-[11px] text-emerald-500 font-medium';
+                    status.textContent = '✓ 已成功美化 JSON';
+                } catch (e) {
+                    status.className = 'text-[11px] text-red-500 font-medium';
+                    status.textContent = '✕ 语法错误: ' + e.message;
+                }
+            };
+            container.querySelector('#json-minify').onclick = () => {
+                try {
+                    area.value = JSON.stringify(JSON.parse(area.value));
+                    status.className = 'text-[11px] text-emerald-500 font-medium';
+                    status.textContent = '✓ 已压缩为单行';
+                } catch (e) {
+                    status.className = 'text-[11px] text-red-500 font-medium';
+                    status.textContent = '✕ 语法错误: ' + e.message;
+                }
+            };
+        }
+
+        /* --- App H: Photo Booth 相机 --- */
+        function renderPhotoBooth(container) {
+            let filterClass = '';
+            container.innerHTML = `
+                <div class="flex-1 flex flex-col bg-zinc-900 text-white overflow-hidden">
+                    <div class="flex-1 relative flex items-center justify-center overflow-hidden bg-black">
+                        <video id="pb-video" autoplay playsinline class="w-full h-full object-cover hidden"></video>
+                        <div id="pb-fallback" class="flex flex-col items-center justify-center text-center p-6 w-full h-full bg-gradient-to-tr from-indigo-900 via-purple-900 to-pink-800">
+                            <i class="fa-solid fa-user-astronaut text-7xl mb-3 drop-shadow-lg"></i>
+                            <div class="text-sm font-bold">虚拟摄影棚取景器</div>
+                            <div class="text-xs opacity-70 mt-1">支持切换滤镜并点击下方红色快门留念</div>
+                        </div>
+                    </div>
+                    <div class="p-3 bg-zinc-950 flex items-center justify-between gap-2">
+                        <div class="flex gap-1.5 text-xs">
+                            <button data-f="" class="pb-filter px-2.5 py-1 rounded bg-white/15">原画</button>
+                            <button data-f="grayscale" class="pb-filter px-2.5 py-1 rounded bg-white/10">黑白</button>
+                            <button data-f="sepia" class="pb-filter px-2.5 py-1 rounded bg-white/10">复古</button>
+                            <button data-f="hue-rotate-180" class="pb-filter px-2.5 py-1 rounded bg-white/10">赛博</button>
+                        </div>
+                        <button id="pb-shutter" class="w-11 h-11 rounded-full bg-red-500 hover:bg-red-600 border-4 border-white shadow-lg flex items-center justify-center transition active:scale-90">
+                            <i class="fa-solid fa-camera text-sm"></i>
+                        </button>
+                    </div>
+                </div>
+            `;
+
+            const video = container.querySelector('#pb-video');
+            const fallback = container.querySelector('#pb-fallback');
+
+            if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+                navigator.mediaDevices.getUserMedia({ video: true }).then(stream => {
+                    video.srcObject = stream;
+                    video.classList.remove('hidden');
+                    fallback.classList.add('hidden');
+                }).catch(() => {});
+            }
+
+            container.querySelectorAll('.pb-filter').forEach(btn => {
+                btn.onclick = () => {
+                    filterClass = btn.getAttribute('data-f');
+                    video.className = `w-full h-full object-cover ${video.classList.contains('hidden') ? 'hidden' : ''} ${filterClass}`;
+                    fallback.className = `flex flex-col items-center justify-center text-center p-6 w-full h-full bg-gradient-to-tr from-indigo-900 via-purple-900 to-pink-800 ${fallback.classList.contains('hidden') ? 'hidden' : ''} ${filterClass}`;
+                };
+            });
+
+            container.querySelector('#pb-shutter').onclick = () => {
+                showToast('咔嚓！照片已保存至虚拟相册 📸');
+            };
+        }
+
+        /* --- App I: 经典扫雷 (Minesweeper) --- */
+        function renderMinesweeper(container) {
+            const size = 8;
+            const totalMines = 10;
+            let grid = [];
+            let gameOver = false;
+
+            function initMines() {
+                gameOver = false;
+                grid = Array.from({ length: size * size }, () => ({ mine: false, open: false, flag: false, count: 0 }));
+                let placed = 0;
+                while (placed < totalMines) {
+                    const idx = Math.floor(Math.random() * size * size);
+                    if (!grid[idx].mine) {
+                        grid[idx].mine = true;
+                        placed++;
+                    }
+                }
+                for (let i = 0; i < size * size; i++) {
+                    if (grid[i].mine) continue;
+                    const r = Math.floor(i / size), c = i % size;
+                    let cnt = 0;
+                    for (let dr = -1; dr <= 1; dr++) {
+                        for (let dc = -1; dc <= 1; dc++) {
+                            const nr = r + dr, nc = c + dc;
+                            if (nr >= 0 && nr < size && nc >= 0 && nc < size && grid[nr * size + nc].mine) cnt++;
+                        }
+                    }
+                    grid[i].count = cnt;
+                }
+                renderGrid();
+            }
+
+            function reveal(idx) {
+                if (gameOver || grid[idx].open || grid[idx].flag) return;
+                grid[idx].open = true;
+                if (grid[idx].mine) {
+                    gameOver = true;
+                    grid.forEach(cell => { if (cell.mine) cell.open = true; });
+                    showToast('💥 踩到地雷了！点击重新开始');
+                } else if (grid[idx].count === 0) {
+                    const r = Math.floor(idx / size), c = idx % size;
+                    for (let dr = -1; dr <= 1; dr++) {
+                        for (let dc = -1; dc <= 1; dc++) {
+                            const nr = r + dr, nc = c + dc;
+                            if (nr >= 0 && nr < size && nc >= 0 && nc < size) reveal(nr * size + nc);
+                        }
+                    }
+                }
+                renderGrid();
+            }
+
+            function renderGrid() {
+                container.innerHTML = `
+                    <div class="flex-1 flex flex-col items-center justify-between p-4 bg-slate-500/10 select-none">
+                        <div class="w-full flex items-center justify-between px-2">
+                            <span class="text-xs font-bold">💣 剩余地雷: ${totalMines - grid.filter(x => x.flag).length}</span>
+                            <button id="mine-reset" class="px-3 py-1 rounded-lg bg-blue-500 text-white text-xs font-bold">重新开始</button>
+                        </div>
+                        <div class="grid grid-cols-8 gap-1 bg-black/15 p-2 rounded-xl">
+                            ${grid.map((cell, idx) => `
+                                <button data-m-idx="${idx}" class="mine-cell w-8 h-8 rounded-md text-xs font-bold flex items-center justify-center transition ${
+                                    cell.open
+                                        ? (cell.mine ? 'bg-red-500 text-white' : 'bg-white/80 dark:bg-zinc-800 text-blue-600 dark:text-sky-400')
+                                        : 'bg-slate-400/50 hover:bg-slate-400/70 shadow-sm'
+                                }">
+                                    ${cell.open ? (cell.mine ? '💣' : (cell.count || '')) : (cell.flag ? '🚩' : '')}
+                                </button>
+                            `).join('')}
+                        </div>
+                        <div class="text-[11px] opacity-65">左键翻开格子 · 右键插旗标记地雷</div>
+                    </div>
+                `;
+                container.querySelector('#mine-reset').onclick = initMines;
+                container.querySelectorAll('.mine-cell').forEach(btn => {
+                    const idx = parseInt(btn.getAttribute('data-m-idx'));
+                    btn.onclick = () => reveal(idx);
+                    btn.oncontextmenu = (e) => {
+                        e.preventDefault();
+                        if (!gameOver && !grid[idx].open) {
+                            grid[idx].flag = !grid[idx].flag;
+                            renderGrid();
+                        }
+                    };
+                });
+            }
+            initMines();
+        }
+
+        /* ==================== 初始化启动 ==================== */
+        window.onload = function() {
+            renderDesktopIcons();
+            renderDock();
+            setTimeout(() => {
+                const lockInput = document.getElementById('lock-password');
+                if (lockInput) lockInput.focus();
+            }, 100);
+        };
+    </script>
+</body>
+</html>
